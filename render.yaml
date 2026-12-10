@@ -1,0 +1,53 @@
+services:
+  - type: web
+    name: kcon-backend
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: UEH_PROVIDER_MODE
+        value: google-workspace
+
+  - type: web
+    name: kcon-website
+    runtime: static
+    rootDir: website
+    buildCommand: npm install --include=dev && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: kcon-backend
+          property: url
+
+  - type: web
+    name: kcon-mobile-web
+    runtime: static
+    rootDir: mobile-app
+    buildCommand: npm install --include=dev && npm run export:web
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
+      - key: EXPO_PUBLIC_API_URL
+        fromService:
+          type: web
+          name: kcon-backend
+          property: url

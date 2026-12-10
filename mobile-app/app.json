@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "KCON",
+    "slug": "kcon-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "kcon",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "icon": "./assets/mascots/dino-orange-trophy.png",
+    "splash": {
+      "image": "./assets/mascots/dino-orange-trophy.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#fff7f2"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "vn.edu.ueh.kqm.kcon"
+    },
+    "android": {
+      "edgeToEdgeEnabled": true,
+      "package": "vn.edu.ueh.kqm.kcon",
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.VIBRATE",
+        "android.permission.POST_NOTIFICATIONS"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-notifications",
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

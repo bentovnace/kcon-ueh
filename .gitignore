@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dist-tests/
+.expo/
+web-build/
+*.tsbuildinfo
+backend/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,108 @@
+:root {
+  --font-vi: "Be Vietnam Pro", "Plus Jakarta Sans", "Ubuntu", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-num: "Plus Jakarta Sans", "Be Vietnam Pro", "Ubuntu", -apple-system, sans-serif;
+
+  /* Layer 1: Primitives (Warm Peach KQM default) */
+  --bg: #f3f4f8;
+  --panel: #ffffff;
+  --ink: #17181c;
+  --muted: #686d78;
+  --line: rgba(17, 24, 39, 0.075);
+
+  --w-cream: #fff7f2;
+  --w-cream-line: rgba(164, 114, 86, 0.14);
+  --w-pill-border: rgba(164, 114, 86, 0.24);
+  --w-pill-ink: #6a4c3b;
+
+  --brand: #f26c38;
+  --brand-grad: linear-gradient(125deg, #f36c3e 0%, #fb9a47 100%);
+  --brand-soft: #fff0e8;
+  --coral: #e55858;
+  --emerald: #16a361;
+  --emerald-soft: #e6f7ee;
+  --teal: #0fa3b1;
+  --teal-soft: #e2f7f9;
+  --periwinkle: #6d66e8;
+  --periwinkle-soft: #eeecff;
+  --gold: #e5930a;
+  --gold-soft: #fef5e0;
+  --wallpaper: linear-gradient(155deg, #d7e4d8 0%, #e8e5f5 48%, #f8e7dc 100%);
+
+  /* Layer 2: Semantic Roles */
+  --surface-canvas: var(--bg);
+  --surface-card: var(--panel);
+  --surface-subtle: #f7f8fb;
+  --surface-tonal-widget: var(--w-cream);
+  --surface-hero-card: var(--brand-grad);
+  --surface-glass: rgba(255, 255, 255, 0.62);
+  --border-glass: rgba(255, 255, 255, 0.82);
+  --shadow-card: 0 4px 24px -4px rgba(15, 23, 42, 0.055), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --text-primary: var(--ink);
+  --text-secondary: var(--muted);
+  --text-on-brand: #ffffff;
+  --urgency-hot: var(--coral);
+  --urgency-soon: var(--gold);
+  --drl-completed: var(--emerald);
+  --drl-missing: var(--brand);
+  --schedule-free: var(--emerald);
+  --schedule-conflict: var(--gold);
+}
+
+body[data-theme="lavender"] {
+  --w-cream: #f8f5ff;
+  --w-cream-line: rgba(108, 71, 255, 0.12);
+  --w-pill-border: rgba(108, 71, 255, 0.25);
+  --w-pill-ink: #4f3a8f;
+  --brand: #6c47ff;
+  --brand-grad: linear-gradient(125deg, #6242f5 0%, #9b7bff 100%);
+  --brand-soft: #efeaff;
+  --wallpaper: linear-gradient(180deg, #d7d2f8 0%, #e7ddf7 50%, #cde0f8 100%);
+  --surface-tonal-widget: var(--w-cream);
+  --surface-hero-card: var(--brand-grad);
+  --drl-missing: var(--brand);
+}
+
+body[data-theme="ecovia"] {
+  --w-cream: #f2fbf5;
+  --w-cream-line: rgba(27, 138, 85, 0.13);
+  --w-pill-border: rgba(27, 138, 85, 0.26);
+  --w-pill-ink: #1f5c3e;
+  --brand: #1b8a55;
+  --brand-grad: linear-gradient(125deg, #177a4c 0%, #39b873 100%);
+  --brand-soft: #e0f6ea;
+  --wallpaper: linear-gradient(180deg, #cbead7 0%, #e4f2d8 50%, #cfeaf2 100%);
+  --surface-tonal-widget: var(--w-cream);
+  --surface-hero-card: var(--brand-grad);
+  --drl-missing: var(--brand);
+}
+
+body[data-theme="dark"] {
+  --bg: #0f1219;
+  --panel: #171b23;
+  --ink: #f3f4f8;
+  --muted: #98a0b0;
+  --line: rgba(255, 255, 255, 0.09);
+  --w-cream: #202530;
+  --w-cream-line: rgba(255, 255, 255, 0.08);
+  --w-pill-border: rgba(255, 255, 255, 0.16);
+  --w-pill-ink: #d5dbe8;
+  --brand: #ff7c47;
+  --brand-grad: linear-gradient(125deg, #d95226 0%, #f58a3c 100%);
+  --brand-soft: rgba(255, 124, 71, 0.16);
+  --emerald-soft: rgba(46, 166, 106, 0.18);
+  --teal-soft: rgba(15, 163, 177, 0.18);
+  --periwinkle-soft: rgba(117, 110, 232, 0.18);
+  --gold-soft: rgba(245, 158, 11, 0.18);
+  --wallpaper: linear-gradient(180deg, #1b242c 0%, #202030 52%, #251e34 100%);
+  --surface-canvas: var(--bg);
+  --surface-card: var(--panel);
+  --surface-subtle: #1d222e;
+  --surface-tonal-widget: var(--w-cream);
+  --surface-hero-card: var(--brand-grad);
+  --surface-glass: rgba(26, 31, 44, 0.72);
+  --border-glass: rgba(255, 255, 255, 0.14);
+  --shadow-card: 0 12px 32px -6px rgba(0, 0, 0, 0.45);
+  --text-primary: var(--ink);
+  --text-secondary: var(--muted);
+  --drl-missing: var(--brand);
+}
