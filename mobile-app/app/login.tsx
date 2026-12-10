@@ -1,37 +1,32 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppLoginTemplate } from '../src/components/templates';
 import { signInWithUehGoogleCalendarWeb } from '../src/services/googleOAuthWeb';
 import { kconApi } from '../src/services/kconApi';
 import { useKconStore } from '../src/store/kconStore';
-import { PRIMITIVES, THEMES } from '../src/theme/tokens';
+import { PRIMITIVES } from '../src/theme/tokens';
+
+function resolveBackendBaseUrl(): string {
+  const fromEnv =
+    typeof process !== 'undefined' && process.env
+      ? process.env.EXPO_PUBLIC_API_URL
+      : undefined;
+  return (fromEnv || 'https://kcon-backend.onrender.com').trim().replace(/\/+$/, '');
+}
 
 export default function LoginScreen() {
   const router = useRouter();
-  const themeId = useKconStore((s) => s.ui.theme);
   const uehProviderStatus = useKconStore((s) => s.uehProviderStatus);
   const toastMessage = useKconStore((s) => s.ui.toastMessage);
   const loadUehProviderStatus = useKconStore((s) => s.loadUehProviderStatus);
+  const refreshFromBackend = useKconStore((s) => s.refreshFromBackend);
   const loginWithOAuth = useKconStore((s) => s.loginWithOAuth);
-  const loginWithUeh = useKconStore((s) => s.loginWithUeh);
   const showToast = useKconStore((s) => s.showToast);
   const clearToast = useKconStore((s) => s.clearToast);
-  const tokens = THEMES[themeId];
 
   const [busy, setBusy] = useState(false);
-  const [nativeModalOpen, setNativeModalOpen] = useState(false);
-  const [emailInput, setEmailInput] = useState('');
-  const [nameInput, setNameInput] = useState('');
-  const [modalError, setModalError] = useState<string | null>(null);
+  const awaitingNativeOAuthRef = useRef(false);
 
   const inlineGoogleClientId =
     typeof process !== 'undefined' && process.env
@@ -48,11 +43,70 @@ export default function LoginScreen() {
     return () => clearTimeout(t);
   }, [toastMessage, clearToast]);
 
+  const completeNativeOAuthReturn = useCallback(
+    async (callbackUrl?: string) => {
+      if (Platform.OS === 'web') return;
+      if (callbackUrl && callbackUrl.includes('ok=0')) {
+        awaitingNativeOAuthRef.current = false;
+        showToast('Đăng nhập Google đã bị hủy hoặc chưa hoàn tất.');
+        return;
+      }
+      if (!awaitingNativeOAuthRef.current && !callbackUrl?.includes('auth-callback')) {
+        return;
+      }
+      awaitingNativeOAuthRef.current = false;
+      setBusy(true);
+      try {
+        await refreshFromBackend();
+        const auth = useKconStore.getState().auth;
+        if (auth.isSignedIn) {
+          showToast(`Đã đăng nhập ${auth.userName} & đồng bộ Google Calendar`);
+          router.replace('/(tabs)');
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refreshFromBackend, router, showToast],
+  );
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const linkSub = Linking.addEventListener('url', (event) => {
+      if (event.url.includes('auth-callback')) {
+        void completeNativeOAuthReturn(event.url);
+      }
+    });
+    const appSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && awaitingNativeOAuthRef.current) {
+        void completeNativeOAuthReturn();
+      }
+    });
+    return () => {
+      linkSub.remove();
+      appSub.remove();
+    };
+  }, [completeNativeOAuthReturn]);
+
   const handleContinue = async () => {
     if (busy) return;
+
     if (Platform.OS !== 'web') {
-      setModalError(null);
-      setNativeModalOpen(true);
+      awaitingNativeOAuthRef.current = true;
+      setBusy(true);
+      try {
+        const startUrl = `${resolveBackendBaseUrl()}/api/auth/google/start?source=mobile`;
+        await Linking.openURL(startUrl);
+      } catch (err) {
+        awaitingNativeOAuthRef.current = false;
+        showToast(
+          err instanceof Error
+            ? err.message
+            : 'Không thể mở trình duyệt đăng nhập Google.',
+        );
+      } finally {
+        setBusy(false);
+      }
       return;
     }
 
@@ -77,27 +131,8 @@ export default function LoginScreen() {
       await loginWithOAuth(oauth);
       router.replace('/(tabs)');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Đăng nhập Google UEH không thành công.';
+      const msg = err instanceof Error ? err.message : 'Đăng nhập Google không thành công.';
       showToast(msg);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleNativeEmailLogin = async () => {
-    const clean = emailInput.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(clean)) {
-      setModalError('Vui lòng nhập địa chỉ email hợp lệ.');
-      return;
-    }
-    setBusy(true);
-    setModalError(null);
-    try {
-      await loginWithUeh(clean, nameInput.trim() || undefined);
-      setNativeModalOpen(false);
-      router.replace('/(tabs)');
-    } catch (err) {
-      setModalError(err instanceof Error ? err.message : 'Đăng nhập UEH thất bại.');
     } finally {
       setBusy(false);
     }
@@ -106,81 +141,6 @@ export default function LoginScreen() {
   return (
     <View style={styles.root}>
       <AppLoginTemplate onContinueWithUeh={() => void handleContinue()} />
-
-      <Modal
-        visible={nativeModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setNativeModalOpen(false)}
-      >
-        <View style={styles.backdrop}>
-          <View
-            style={[
-              styles.sheet,
-              { backgroundColor: tokens.surfaceCard, borderColor: tokens.line },
-            ]}
-          >
-            <View style={styles.head}>
-              <Text style={[styles.title, { color: tokens.textPrimary }]}>
-                Đăng nhập Sinh viên UEH
-              </Text>
-              <Pressable onPress={() => setNativeModalOpen(false)}>
-                <Text style={[styles.close, { color: tokens.textSecondary }]}>✕</Text>
-              </Pressable>
-            </View>
-
-            <Text style={[styles.sub, { color: tokens.textSecondary }]}>
-              Nhập email @st.ueh.edu.vn của bạn để đồng bộ cơ hội KQM, bảng ĐRL &amp; Widget.
-            </Text>
-
-            {modalError ? (
-              <Text style={[styles.err, { color: tokens.urgencyHot }]}>{modalError}</Text>
-            ) : null}
-
-            <TextInput
-              value={emailInput}
-              onChangeText={setEmailInput}
-              placeholder="mssv@st.ueh.edu.vn"
-              placeholderTextColor={tokens.textSecondary}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              style={[
-                styles.input,
-                {
-                  color: tokens.textPrimary,
-                  borderColor: tokens.line,
-                  backgroundColor: tokens.surfaceSubtle,
-                },
-              ]}
-            />
-
-            <TextInput
-              value={nameInput}
-              onChangeText={setNameInput}
-              placeholder="Họ và tên (tùy chọn)"
-              placeholderTextColor={tokens.textSecondary}
-              style={[
-                styles.input,
-                {
-                  color: tokens.textPrimary,
-                  borderColor: tokens.line,
-                  backgroundColor: tokens.surfaceSubtle,
-                },
-              ]}
-            />
-
-            <Pressable
-              disabled={busy}
-              onPress={() => void handleNativeEmailLogin()}
-              style={[styles.btn, { backgroundColor: tokens.brand, opacity: busy ? 0.7 : 1 }]}
-            >
-              <Text style={styles.btnText}>
-                {busy ? 'Đang đăng nhập...' : 'Vào KCON ngay'}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
 
       {toastMessage ? (
         <View style={styles.toast}>
@@ -194,62 +154,6 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-  },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.52)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 18,
-  },
-  sheet: {
-    width: '100%',
-    maxWidth: 400,
-    borderRadius: 24,
-    borderWidth: 1,
-    padding: 18,
-    gap: 10,
-  },
-  head: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  title: {
-    fontFamily: PRIMITIVES.fonts.viExtraBold,
-    fontSize: 16,
-  },
-  close: {
-    fontSize: 16,
-    padding: 4,
-  },
-  sub: {
-    fontFamily: PRIMITIVES.fonts.viRegular,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  err: {
-    fontFamily: PRIMITIVES.fonts.viSemiBold,
-    fontSize: 12,
-  },
-  input: {
-    fontFamily: PRIMITIVES.fonts.viMedium,
-    fontSize: 13,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  btn: {
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-    marginTop: 2,
-  },
-  btnText: {
-    fontFamily: PRIMITIVES.fonts.viBold,
-    fontSize: 13,
-    color: '#ffffff',
   },
   toast: {
     position: 'absolute',
