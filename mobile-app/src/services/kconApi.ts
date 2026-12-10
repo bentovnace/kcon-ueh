@@ -75,9 +75,19 @@ export const kconApi = {
   },
 
   loginUeh(payload?: {
+    accessToken?: string;
+    idToken?: string;
     email?: string;
     userName?: string;
-  }): Promise<{ auth: AuthState; message: string }> {
+    calendarConnected?: boolean;
+    personalEvents?: PersonalEvent[];
+  }): Promise<{
+    auth: AuthState;
+    message: string;
+    personalEvents?: PersonalEvent[];
+    activities?: KconActivity[];
+    kconCalendarEvents?: KconCalendarEvent[];
+  }> {
     return requestJson('/api/auth/ueh', {
       method: 'POST',
       body: JSON.stringify(payload || {}),

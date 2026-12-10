@@ -105,40 +105,143 @@ export class KconService {
     return this.uehProvider.getStatus();
   }
 
+  private parsePersonalEventsInput(
+    rawEvents: unknown,
+    sourceMode: AuthMode,
+  ): PersonalEvent[] {
+    if (!Array.isArray(rawEvents)) {
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'Trường "personalEvents" phải là một mảng các sự kiện lịch cá nhân.',
+      );
+    }
+    return rawEvents.map((ev, idx) => {
+      const item = assertPlainObject(ev, `Sự kiện lịch cá nhân #${idx + 1}`);
+      const startAt = parseValidIsoTimestamp(
+        item.startAt,
+        `Thời gian bắt đầu (startAt) của sự kiện #${idx + 1}`,
+      );
+      const endAt = parseValidIsoTimestamp(
+        item.endAt,
+        `Thời gian kết thúc (endAt) của sự kiện #${idx + 1}`,
+      );
+      const startMs = new Date(startAt).getTime();
+      const endMs = new Date(endAt).getTime();
+      if (startMs >= endMs) {
+        throw new AppError(
+          400,
+          'VALIDATION_ERROR',
+          `Sự kiện lịch cá nhân #${idx + 1} phải có thời gian kết thúc sau thời gian bắt đầu.`,
+        );
+      }
+      return {
+        id:
+          typeof item.id === 'string' && item.id.trim()
+            ? item.id.trim()
+            : `pe-sync-${idx}-${Date.now()}`,
+        title:
+          typeof item.title === 'string' && item.title.trim()
+            ? item.title.trim()
+            : '(Lịch cá nhân)',
+        startAt,
+        endAt,
+        source: sourceMode,
+      };
+    });
+  }
+
   async loginUeh(rawBody: unknown): Promise<{
     auth: AuthState;
     message: string;
+    personalEvents?: PersonalEvent[];
+    activities?: KconActivity[];
+    kconCalendarEvents?: KconCalendarEvent[];
   }> {
     const input = assertPlainObject(rawBody);
     const identity = await this.uehProvider.verifyStudentAuth({
       idToken: input.idToken,
+      accessToken: input.accessToken,
       email: input.email,
       fullName: input.fullName,
       userName: input.userName,
     });
 
-    const current = this.db.getAuth();
-    const nextAuth: AuthState = {
-      ...current,
-      mode: 'ueh',
-      connected: false,
-      isSignedIn: true,
-      role: 'student',
-      userName: identity.userName,
-      userEmail: identity.email,
-      studentId: identity.studentId,
-      lastError: null,
-      syncStatusText: `Đã đồng bộ Google Calendar · ${identity.email}`,
-    };
+    const calendarConnected = input.calendarConnected === true;
+    const hasPersonalEvents = input.personalEvents !== undefined;
+    const nextMode: AuthMode = calendarConnected ? 'google' : 'ueh';
+    const parsedPersonal = hasPersonalEvents
+      ? this.parsePersonalEventsInput(input.personalEvents, nextMode)
+      : null;
 
-    this.db.saveAuth(nextAuth);
+    const result = this.db.inTransaction(() => {
+      const current = this.db.getAuth();
+      const tsNow = new Date().toISOString();
+      const nextAuth: AuthState = {
+        ...current,
+        mode: nextMode,
+        connected: calendarConnected,
+        lastSyncAt: calendarConnected ? tsNow : current.lastSyncAt,
+        syncing: false,
+        isSignedIn: true,
+        role: 'student',
+        userName: identity.userName,
+        userEmail: identity.email,
+        studentId: identity.studentId,
+        lastError: null,
+        syncStatusText: calendarConnected
+          ? `Đã kết nối Google Calendar UEH · ${identity.email}`
+          : `Đã đồng bộ Google Calendar · ${identity.email}`,
+      };
+
+      this.db.saveAuth(nextAuth);
+
+      if (parsedPersonal !== null) {
+        this.db.replacePersonalEvents(parsedPersonal);
+      }
+
+      if (calendarConnected || parsedPersonal !== null) {
+        const personalEvents = parsedPersonal ?? this.db.getPersonalEvents();
+        const drlGroups = this.db.getDrlGroups();
+        const existingActs = this.db.getActivities();
+        const withConflicts = computeConflictsForActivities(existingActs, personalEvents);
+        const existingCal = this.db.getCalendarEvents();
+        const reconciled = reconcileKconCalendar(
+          withConflicts,
+          drlGroups,
+          existingCal,
+          this.effectiveNowIso(nextAuth),
+          nextMode,
+        );
+        this.db.replaceActivities(reconciled.activities);
+        this.db.replaceCalendarEvents(reconciled.calendarEvents);
+        return {
+          auth: nextAuth,
+          personalEvents,
+          activities: reconciled.activities,
+          kconCalendarEvents: reconciled.calendarEvents,
+        };
+      }
+
+      return { auth: nextAuth };
+    });
+
     const ts = new Date().toISOString();
-    this.sse.broadcast('auth_updated', { auth: nextAuth, timestamp: ts });
+    this.sse.broadcast('auth_updated', { auth: result.auth, timestamp: ts });
+    if (result.kconCalendarEvents) {
+      this.sse.broadcast('calendar_synced', {
+        auth: result.auth,
+        kconCalendarEvents: result.kconCalendarEvents,
+        timestamp: ts,
+      });
+    }
     this.sse.broadcast('state_updated', { reason: 'auth_updated', timestamp: ts });
 
     return {
-      auth: nextAuth,
-      message: 'Đã đăng nhập tài khoản sinh viên UEH',
+      ...result,
+      message: calendarConnected
+        ? 'Đã đăng nhập UEH & kết nối Google Calendar'
+        : 'Đã đăng nhập tài khoản sinh viên UEH',
     };
   }
 
@@ -889,46 +992,7 @@ export class KconService {
 
       let personalEvents = this.db.getPersonalEvents();
       if (body.personalEvents !== undefined) {
-        if (!Array.isArray(body.personalEvents)) {
-          throw new AppError(
-            400,
-            'VALIDATION_ERROR',
-            'Trường "personalEvents" phải là một mảng các sự kiện lịch cá nhân.',
-          );
-        }
-        personalEvents = body.personalEvents.map((ev, idx) => {
-          const item = assertPlainObject(ev, `Sự kiện lịch cá nhân #${idx + 1}`);
-          const startAt = parseValidIsoTimestamp(
-            item.startAt,
-            `Thời gian bắt đầu (startAt) của sự kiện #${idx + 1}`,
-          );
-          const endAt = parseValidIsoTimestamp(
-            item.endAt,
-            `Thời gian kết thúc (endAt) của sự kiện #${idx + 1}`,
-          );
-          const startMs = new Date(startAt).getTime();
-          const endMs = new Date(endAt).getTime();
-          if (startMs >= endMs) {
-            throw new AppError(
-              400,
-              'VALIDATION_ERROR',
-              `Sự kiện lịch cá nhân #${idx + 1} phải có thời gian kết thúc sau thời gian bắt đầu.`,
-            );
-          }
-          return {
-            id:
-              typeof item.id === 'string' && item.id.trim()
-                ? item.id.trim()
-                : `pe-sync-${idx}-${Date.now()}`,
-            title:
-              typeof item.title === 'string' && item.title.trim()
-                ? item.title.trim()
-                : '(Lịch cá nhân)',
-            startAt,
-            endAt,
-            source: nextMode,
-          };
-        });
+        personalEvents = this.parsePersonalEventsInput(body.personalEvents, nextMode);
         this.db.replacePersonalEvents(personalEvents);
       }
 

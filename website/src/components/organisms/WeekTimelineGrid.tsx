@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { DrlGroup, KconActivity, PersonalEvent } from '../../types/kcon';
 import { formatTimeHM, getActiveWeekRange, getVnParts } from '../../utils/time';
 import { Button, Icon } from '../atoms';
 import { ScheduleSlotItem } from '../molecules';
+
+const MAX_VISIBLE_KCON_PER_DAY = 3;
 
 export interface WeekTimelineGridProps {
   mode: 'student' | 'admin';
@@ -36,8 +38,13 @@ export const WeekTimelineGrid: React.FC<WeekTimelineGridProps> = ({
   onShiftWeek,
   onSelectActivity,
 }) => {
+  const [expandedDays, setExpandedDays] = useState<Record<number, boolean>>({});
   const weekRange = getActiveWeekRange(referenceNow, weekOffset);
   const nowParts = getVnParts(referenceNow);
+
+  const toggleDayExpand = (dayIdx: number) => {
+    setExpandedDays((prev) => ({ ...prev, [dayIdx]: !prev[dayIdx] }));
+  };
 
   const days = weekRange.days.map((d) => {
     const personal = personalEvents
@@ -57,8 +64,14 @@ export const WeekTimelineGrid: React.FC<WeekTimelineGridProps> = ({
     for (const act of activities) {
       if (act.userStatus === 'skipped') continue;
       const grp = drlGroups.find((g) => g.id === act.drlGroupId) || drlGroups[0];
+      const drlEligible = !grp?.done || grp?.overrideSuggest;
+      const showOpenMarker =
+        mode === 'admin' ||
+        act.userStatus === 'saved' ||
+        (drlEligible && act.drsStatus !== 'Hoàn thành');
+
       const openMs = new Date(act.regOpenAt).getTime();
-      if (openMs >= d.startMs && openMs <= d.endMs) {
+      if (showOpenMarker && openMs >= d.startMs && openMs <= d.endMs) {
         kcon.push({
           timeMs: openMs,
           timeText: formatTimeHM(act.regOpenAt),
@@ -116,6 +129,12 @@ export const WeekTimelineGrid: React.FC<WeekTimelineGridProps> = ({
       <div className="bento-week-grid">
         {days.map((d) => {
           const isToday = mode === 'student' && d.idx === nowParts.monIdx && weekOffset === 0;
+          const isExpanded = Boolean(expandedDays[d.idx]);
+          const visibleKcon = isExpanded
+            ? d.kcon
+            : d.kcon.slice(0, MAX_VISIBLE_KCON_PER_DAY);
+          const hiddenCount = Math.max(0, d.kcon.length - visibleKcon.length);
+
           return (
             <div key={d.idx} className={`bento-day-col${isToday ? ' is-today' : ''}`}>
               <div className="bento-day-hdr">
@@ -140,7 +159,7 @@ export const WeekTimelineGrid: React.FC<WeekTimelineGridProps> = ({
                   />
                 ))}
 
-              {d.kcon.map((k, idx) => {
+              {visibleKcon.map((k, idx) => {
                 const variant =
                   mode === 'admin'
                     ? k.status === 'saved'
@@ -174,6 +193,16 @@ export const WeekTimelineGrid: React.FC<WeekTimelineGridProps> = ({
                   />
                 );
               })}
+
+              {d.kcon.length > MAX_VISIBLE_KCON_PER_DAY && (
+                <button
+                  type="button"
+                  className="week-expand-btn"
+                  onClick={() => toggleDayExpand(d.idx)}
+                >
+                  {isExpanded ? 'Thu gọn' : `+${hiddenCount} mốc khác`}
+                </button>
+              )}
 
               {mode === 'student' && !d.personal.length && !d.kcon.length && (
                 <div style={{ fontSize: 11, color: 'var(--text-secondary)', opacity: 0.65 }}>

@@ -18,8 +18,6 @@ export const StudentPortalPage: React.FC = () => {
     setFilters,
     resetActivityFilters,
     setClientId,
-    switchTab,
-    logout,
     commitActivity,
     skipActivity,
     restoreActivity,
@@ -80,8 +78,6 @@ export const StudentPortalPage: React.FC = () => {
       statusCounts={statusCounts}
       referenceNow={referenceNow}
       onSubNav={handleSubNav}
-      onLogout={() => void logout()}
-      onOpenLogin={() => switchTab('tab-login')}
       onChangeClientId={setClientId}
       onToggleGcalPreview={() => setGcalPreviewOpen((v) => !v)}
       onConnectGcal={connectGcalPrompt}

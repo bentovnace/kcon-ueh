@@ -7,12 +7,13 @@ export interface UehStudentIdentity {
   userName: string;
   studentId: string;
   domain: string;
-  verifiedVia: 'google-oidc' | 'workspace-email' | 'official-ueh';
+  verifiedVia: 'google-oidc' | 'google-oauth' | 'workspace-email' | 'official-ueh';
   hd?: string;
 }
 
 export interface VerifyStudentAuthInput {
   idToken?: unknown;
+  accessToken?: unknown;
   email?: unknown;
   fullName?: unknown;
   userName?: unknown;
@@ -29,6 +30,7 @@ export interface UehProviderStatus {
   supportedModes: UehProviderMode[];
   allowedDomains: string[];
   googleOidcConfigured: boolean;
+  googleClientId?: string;
   officialApiConfigured: boolean;
   capabilities: {
     studentSso: boolean;

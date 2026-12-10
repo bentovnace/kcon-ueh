@@ -41,8 +41,6 @@ export interface StudentPortalTemplateProps {
   statusCounts: Record<ActivityUserStatus, number>;
   referenceNow: Date;
   onSubNav: (sub: StudentSubNav) => void;
-  onLogout: () => void;
-  onOpenLogin: () => void;
   onChangeClientId: (val: string) => void;
   onToggleGcalPreview: () => void;
   onConnectGcal: () => void;
@@ -96,8 +94,6 @@ export const StudentPortalTemplate: React.FC<StudentPortalTemplateProps> = ({
   statusCounts,
   referenceNow,
   onSubNav,
-  onLogout,
-  onOpenLogin,
   onChangeClientId,
   onToggleGcalPreview,
   onConnectGcal,
@@ -210,30 +206,9 @@ export const StudentPortalTemplate: React.FC<StudentPortalTemplateProps> = ({
               >
                 <StatusDot color="currentColor" />
                 {isGoogleLive
-                  ? 'Google Calendar đang kết nối'
+                  ? 'Google Calendar đã kết nối'
                   : `Google Calendar · ${kconCalendarEvents.length} sự kiện KCON`}
               </span>
-
-              {auth.isSignedIn ? (
-                <span
-                  className="session-pill"
-                  onClick={onLogout}
-                  title="Nhấn để đăng xuất"
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') onLogout();
-                  }}
-                >
-                  <Icon name="user" size={12} />
-                  <span>{auth.userEmail || auth.btcDepartment}</span>
-                  <span style={{ opacity: 0.7 }}>· Đăng xuất</span>
-                </span>
-              ) : (
-                <Button variant="pill" onClick={onOpenLogin}>
-                  <Icon name="logIn" size={12} /> Đăng nhập .edu
-                </Button>
-              )}
             </div>
           </div>
 

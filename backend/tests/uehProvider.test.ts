@@ -252,6 +252,33 @@ test('UEH endpoints, .ics timetable import conflict recomputation + SQLite persi
     assert.equal(tokenAuthJson.auth.studentId, '31241077777');
     assert.equal(tokenAuthJson.auth.userName, 'Quỳnh Như');
 
+    // 2b. POST /api/auth/ueh with OAuth accessToken + calendarConnected + personalEvents
+    const oauthLogin = await fetch(`${srv.baseUrl}/api/auth/ueh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        accessToken: 'mock-google-access-token',
+        calendarConnected: true,
+        personalEvents: [
+          {
+            id: 'gcal-login-1',
+            title: 'Lịch cá nhân Google Calendar',
+            startAt: '2026-12-12T09:00:00+07:00',
+            endAt: '2026-12-12T10:00:00+07:00',
+          },
+        ],
+      }),
+    });
+    assert.equal(oauthLogin.status, 200);
+    const oauthJson = (await oauthLogin.json()) as {
+      auth: KconStateSnapshot['auth'];
+      activities: KconStateSnapshot['activities'];
+    };
+    assert.equal(oauthJson.auth.connected, true);
+    assert.equal(oauthJson.auth.mode, 'google');
+    assert.equal(oauthJson.auth.userEmail, 'quynhnhu.31241077777@st.ueh.edu.vn');
+    assert.equal(oauthJson.activities.find((a) => a.id === 'ev0')?.hasConflict, true);
+
     // 3. POST /api/ueh/timetable/import-ics invalid -> 400
     const badIcs = await fetch(`${srv.baseUrl}/api/ueh/timetable/import-ics`, {
       method: 'POST',

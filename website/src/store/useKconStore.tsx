@@ -10,6 +10,10 @@ import React, {
 import { BTC_DEPARTMENTS, createSeedState, reconcileCalendar } from '../data/seed';
 import { applyThemeTokens } from '../design-system/tokens';
 import { kconApi, subscribeKconSse } from '../services/api';
+import {
+  signInWithUehGoogleCalendar,
+  syncKconSecondaryCalendar,
+} from '../services/googleOAuth';
 import type {
   ActivityUserStatus,
   AdminActivityPayload,
@@ -60,6 +64,7 @@ interface KconContextValue {
   filters: FilterState;
   referenceNow: Date;
   clientId: string;
+  effectiveGoogleClientId: string;
   sheetOpen: boolean;
   sheetTab: SheetTab;
   sheetActivityId: string | null;
@@ -81,7 +86,11 @@ interface KconContextValue {
   resetActivityFilters: () => void;
   setClientId: (val: string) => void;
   showToast: (msg: string) => void;
-  loginUeh: () => Promise<void>;
+  loginUeh: (options?: {
+    clientIdOverride?: string;
+    email?: string;
+    userName?: string;
+  }) => Promise<{ status: 'signed_in' | 'needs_oauth_setup' }>;
   loginBtc: (department: string) => Promise<void>;
   logout: () => Promise<void>;
   commitActivity: (id: string) => Promise<void>;
@@ -335,26 +344,111 @@ export const KconProvider: React.FC<{ children: React.ReactNode }> = ({ children
     []
   );
 
-  const loginUeh = useCallback(async () => {
-    try {
-      const res = await kconApi.loginUeh();
-      setSnapshot((prev) => ({ ...prev, auth: res.auth }));
-      setActiveTab('tab-web-student');
-      showToast(`✓ Xin chào ${res.auth.userName} (${res.auth.userEmail})`);
-    } catch {
-      applyLocalMutation((s) => {
-        s.auth.isSignedIn = true;
-        s.auth.role = 'student';
-        s.auth.userName = 'Minh Anh';
-        s.auth.userEmail = 'minhanh.31241023456@st.ueh.edu.vn';
-        s.auth.studentId = '31241023456';
-        s.auth.syncStatusText = 'Đã đồng bộ Google Calendar · minhanh.31241023456@st.ueh.edu.vn';
-        return s;
-      });
-      setActiveTab('tab-web-student');
-      showToast('✓ Xin chào Minh Anh (minhanh.31241023456@st.ueh.edu.vn)');
-    }
-  }, [applyLocalMutation, showToast]);
+  const effectiveGoogleClientId = useMemo(() => {
+    const envId = (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined) || '';
+    return (envId || uehProviderStatus.googleClientId || clientId || '').trim();
+  }, [clientId, uehProviderStatus.googleClientId]);
+
+  const deriveLocalProfile = useCallback((email: string, explicitName?: string) => {
+    const localPart = email.split('@')[0] || 'sinhvien';
+    const digits = localPart.match(/\d{8,14}/)?.[0] || '31241000000';
+    const rawNamePart = localPart.replace(/[._-]?\d{8,14}/g, '').replace(/[._-]+/g, ' ').trim();
+    const formattedName =
+      explicitName?.trim() ||
+      (rawNamePart
+        ? rawNamePart
+            .split(/\s+/)
+            .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+            .join(' ')
+        : 'Sinh viên UEH');
+    return { email, userName: formattedName, studentId: digits };
+  }, []);
+
+  const loginUeh = useCallback(
+    async (options?: { clientIdOverride?: string; email?: string; userName?: string }) => {
+      const explicitEmail = options?.email?.trim().toLowerCase() || '';
+      const activeClientId = (options?.clientIdOverride ?? effectiveGoogleClientId).trim();
+
+      if (options?.clientIdOverride?.trim()) {
+        setClientId(options.clientIdOverride.trim());
+      }
+
+      if (activeClientId && !explicitEmail) {
+        const oauth = await signInWithUehGoogleCalendar(activeClientId);
+        try {
+          const res = await kconApi.loginUeh({
+            accessToken: oauth.accessToken,
+            calendarConnected: true,
+            personalEvents: oauth.personalEvents,
+          });
+          setSnapshot((prev) => ({
+            ...prev,
+            auth: { ...res.auth, accessToken: oauth.accessToken },
+            personalEvents: res.personalEvents ?? prev.personalEvents,
+            activities: res.activities ?? prev.activities,
+            kconCalendarEvents: res.kconCalendarEvents ?? prev.kconCalendarEvents,
+          }));
+          void syncKconSecondaryCalendar(
+            oauth.accessToken,
+            res.auth.kconCalendarName || GCAL_CALENDAR_NAME,
+            res.kconCalendarEvents ?? snapshot.kconCalendarEvents
+          );
+          setActiveTab('tab-web-student');
+          showToast(
+            `✓ Đã đăng nhập ${res.auth.userName} & kết nối Google Calendar (${oauth.personalEvents.length} sự kiện)`
+          );
+          return { status: 'signed_in' as const };
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Xác thực Google Workspace UEH thất bại.';
+          showToast(`⚠ ${msg}`);
+          throw err;
+        }
+      }
+
+      if (!explicitEmail) {
+        return { status: 'needs_oauth_setup' as const };
+      }
+
+      if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.edu(\.[a-z]{2,})?$/i.test(explicitEmail)) {
+        const msg = 'Vui lòng nhập email UEH hợp lệ (@st.ueh.edu.vn hoặc .edu).';
+        showToast(`⚠ ${msg}`);
+        throw new Error(msg);
+      }
+
+      try {
+        const res = await kconApi.loginUeh({
+          email: explicitEmail,
+          userName: options?.userName?.trim() || undefined,
+        });
+        setSnapshot((prev) => ({ ...prev, auth: res.auth }));
+        setActiveTab('tab-web-student');
+        showToast(`✓ Xin chào ${res.auth.userName} (${res.auth.userEmail})`);
+        return { status: 'signed_in' as const };
+      } catch {
+        const profile = deriveLocalProfile(explicitEmail, options?.userName);
+        applyLocalMutation((s) => {
+          s.auth.isSignedIn = true;
+          s.auth.role = 'student';
+          s.auth.userName = profile.userName;
+          s.auth.userEmail = profile.email;
+          s.auth.studentId = profile.studentId;
+          s.auth.syncStatusText = `Đã đồng bộ Google Calendar · ${profile.email}`;
+          return s;
+        });
+        setActiveTab('tab-web-student');
+        showToast(`✓ Xin chào ${profile.userName} (${profile.email})`);
+        return { status: 'signed_in' as const };
+      }
+    },
+    [
+      applyLocalMutation,
+      deriveLocalProfile,
+      effectiveGoogleClientId,
+      setClientId,
+      showToast,
+      snapshot.kconCalendarEvents,
+    ]
+  );
 
   const loginBtc = useCallback(
     async (department: string) => {
@@ -560,7 +654,7 @@ export const KconProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const connectGcalPrompt = useCallback(() => {
-    if (!clientId) {
+    if (!effectiveGoogleClientId) {
       applyLocalMutation((s) => {
         s.auth.lastError =
           'Vui lòng nhập Google OAuth Client ID (xxx.apps.googleusercontent.com) trước khi kết nối.';
@@ -569,8 +663,38 @@ export const KconProvider: React.FC<{ children: React.ReactNode }> = ({ children
       showToast('⚠ Hãy nhập Google OAuth Client ID');
       return;
     }
-    void syncCalendarNow();
-  }, [applyLocalMutation, clientId, showToast, syncCalendarNow]);
+    void (async () => {
+      try {
+        const oauth = await signInWithUehGoogleCalendar(effectiveGoogleClientId);
+        await kconApi.syncCalendar({
+          mode: 'google',
+          connected: true,
+          personalEvents: oauth.personalEvents.length ? oauth.personalEvents : undefined,
+        });
+        await refreshFromBackend();
+        setSnapshot((prev) => ({
+          ...prev,
+          auth: { ...prev.auth, accessToken: oauth.accessToken, connected: true, mode: 'google' },
+        }));
+        void syncKconSecondaryCalendar(
+          oauth.accessToken,
+          snapshot.auth.kconCalendarName || GCAL_CALENDAR_NAME,
+          snapshot.kconCalendarEvents
+        );
+        showToast(`✓ Đã kết nối Google Calendar (${oauth.personalEvents.length} sự kiện)`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Kết nối Google Calendar không thành công.';
+        showToast(`⚠ ${msg}`);
+      }
+    })();
+  }, [
+    applyLocalMutation,
+    effectiveGoogleClientId,
+    refreshFromBackend,
+    showToast,
+    snapshot.auth.kconCalendarName,
+    snapshot.kconCalendarEvents,
+  ]);
 
   const disconnectGcal = useCallback(async () => {
     try {
@@ -1019,6 +1143,7 @@ export const KconProvider: React.FC<{ children: React.ReactNode }> = ({ children
     filters,
     referenceNow,
     clientId,
+    effectiveGoogleClientId,
     sheetOpen,
     sheetTab,
     sheetActivityId,

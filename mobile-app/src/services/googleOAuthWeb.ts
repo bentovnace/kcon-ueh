@@ -1,0 +1,145 @@
+import { Platform } from 'react-native';
+import { PersonalEvent } from '../types/kcon';
+
+const GSI_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
+const GOOGLE_OAUTH_SCOPES = [
+  'openid',
+  'email',
+  'profile',
+  'https://www.googleapis.com/auth/calendar.readonly',
+  'https://www.googleapis.com/auth/calendar.events',
+].join(' ');
+
+interface GoogleTokenResponse {
+  access_token?: string;
+  error?: string;
+  error_description?: string;
+}
+
+interface GoogleWebWindow {
+  google?: {
+    accounts?: {
+      oauth2?: {
+        initTokenClient: (cfg: {
+          client_id: string;
+          scope: string;
+          hd?: string;
+          prompt?: string;
+          callback: (resp: GoogleTokenResponse) => void;
+          error_callback?: (err: { message?: string }) => void;
+        }) => { requestAccessToken: (opts?: { prompt?: string }) => void };
+      };
+    };
+  };
+}
+
+function loadGsiScriptWeb(): Promise<void> {
+  if (Platform.OS !== 'web' || typeof document === 'undefined' || typeof window === 'undefined') {
+    return Promise.reject(new Error('Google OAuth popup chỉ khả dụng trên trình duyệt Web.'));
+  }
+  const win = window as unknown as GoogleWebWindow;
+  if (win.google?.accounts?.oauth2) {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>(`script[src="${GSI_SCRIPT_SRC}"]`);
+    if (existing) {
+      existing.addEventListener('load', () => resolve());
+      existing.addEventListener('error', () =>
+        reject(new Error('Không thể tải Google Identity Services.')),
+      );
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = GSI_SCRIPT_SRC;
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error('Không thể tải Google Identity Services.'));
+    document.head.appendChild(script);
+  });
+}
+
+export async function signInWithUehGoogleCalendarWeb(clientId: string): Promise<{
+  accessToken: string;
+  personalEvents: PersonalEvent[];
+}> {
+  const cleanCid = clientId.trim();
+  if (!cleanCid) {
+    throw new Error('Thiếu Google OAuth Client ID.');
+  }
+  await loadGsiScriptWeb();
+  const win = window as unknown as GoogleWebWindow;
+  const oauth2 = win.google?.accounts?.oauth2;
+  if (!oauth2) {
+    throw new Error('Google OAuth Client chưa sẵn sàng.');
+  }
+
+  const accessToken = await new Promise<string>((resolve, reject) => {
+    const tc = oauth2.initTokenClient({
+      client_id: cleanCid,
+      scope: GOOGLE_OAUTH_SCOPES,
+      hd: 'st.ueh.edu.vn',
+      prompt: 'select_account',
+      callback: (resp) => {
+        if (resp.error || !resp.access_token) {
+          reject(new Error(resp.error_description || resp.error || 'Đã hủy đăng nhập Google OAuth.'));
+          return;
+        }
+        resolve(resp.access_token);
+      },
+      error_callback: (err) => {
+        reject(new Error(err?.message || 'Cửa sổ Google OAuth bị đóng.'));
+      },
+    });
+    tc.requestAccessToken({ prompt: 'select_account' });
+  });
+
+  const now = Date.now();
+  const params = new URLSearchParams({
+    timeMin: new Date(now - 7 * 24 * 3600_000).toISOString(),
+    timeMax: new Date(now + 21 * 24 * 3600_000).toISOString(),
+    singleEvents: 'true',
+    orderBy: 'startTime',
+    maxResults: '40',
+  });
+
+  let personalEvents: PersonalEvent[] = [];
+  try {
+    const res = await fetch(
+      `https://www.googleapis.com/calendar/v3/calendars/primary/events?${params.toString()}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (res.ok) {
+      const json = (await res.json()) as {
+        items?: Array<{
+          id?: string;
+          summary?: string;
+          status?: string;
+          start?: { dateTime?: string; date?: string };
+          end?: { dateTime?: string; date?: string };
+        }>;
+      };
+      personalEvents = (json.items || [])
+        .filter((ev) => ev.status !== 'cancelled' && ev.start && ev.end)
+        .map((ev, idx): PersonalEvent | null => {
+          const startAt = ev.start?.dateTime || (ev.start?.date ? `${ev.start.date}T07:00:00+07:00` : '');
+          const endAt = ev.end?.dateTime || (ev.end?.date ? `${ev.end.date}T17:00:00+07:00` : '');
+          if (!startAt || !endAt) return null;
+          if (new Date(startAt).getTime() >= new Date(endAt).getTime()) return null;
+          return {
+            id: ev.id ? `gcal-${ev.id}` : `gcal-${idx}-${Date.now()}`,
+            title: ev.summary?.trim() || 'Sự kiện Google Calendar',
+            startAt,
+            endAt,
+            source: 'google',
+          };
+        })
+        .filter((x): x is PersonalEvent => Boolean(x));
+    }
+  } catch {
+    personalEvents = [];
+  }
+
+  return { accessToken, personalEvents };
+}

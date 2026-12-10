@@ -77,6 +77,10 @@ export interface KconStoreState {
   startSseSync: () => () => void;
   applySnapshot: (snapshot: KconStateSnapshot) => void;
   loginWithUeh: (email?: string, userName?: string) => Promise<void>;
+  loginWithOAuth: (payload: {
+    accessToken: string;
+    personalEvents: PersonalEvent[];
+  }) => Promise<void>;
   logout: () => Promise<void>;
   commitActivity: (id: string) => Promise<void>;
   skipActivity: (id: string) => Promise<void>;
@@ -296,11 +300,41 @@ export const useKconStore = create<KconStoreState>((set, get) => ({
     });
   },
 
+  loginWithOAuth: async ({ accessToken, personalEvents }) => {
+    const res = await kconApi.loginUeh({
+      accessToken,
+      calendarConnected: true,
+      personalEvents,
+    });
+    set((prev) => ({
+      auth: res.auth,
+      personalEvents: res.personalEvents ?? prev.personalEvents,
+      activities: res.activities ?? prev.activities,
+      kconCalendarEvents: res.kconCalendarEvents ?? prev.kconCalendarEvents,
+      ui: {
+        ...prev.ui,
+        backendOnline: true,
+        toastMessage: `Đã đăng nhập ${res.auth.userName} & kết nối Google Calendar`,
+      },
+    }));
+  },
+
   loginWithUeh: async (email, userName) => {
     const cleanEmail = email?.trim().toLowerCase() || 'minhanh.31241023456@st.ueh.edu.vn';
-    const cleanName = userName?.trim() || 'Minh Anh';
+    const localPart = cleanEmail.split('@')[0] || 'sinhvien';
+    const derivedDigits = localPart.match(/\d{8,14}/)?.[0] || '31241023456';
+    const rawName = localPart.replace(/[._-]?\d{8,14}/g, '').replace(/[._-]+/g, ' ').trim();
+    const derivedName =
+      userName?.trim() ||
+      (email
+        ? rawName
+            .split(/\s+/)
+            .filter(Boolean)
+            .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+            .join(' ') || 'Sinh viên UEH'
+        : 'Minh Anh');
     try {
-      const res = await kconApi.loginUeh({ email: cleanEmail, userName: cleanName });
+      const res = await kconApi.loginUeh({ email: cleanEmail, userName: derivedName });
       set((prev) => ({
         auth: res.auth,
         ui: {
@@ -317,15 +351,15 @@ export const useKconStore = create<KconStoreState>((set, get) => ({
           isSignedIn: true,
           role: 'student',
           mode: 'ueh',
-          userName: cleanName,
+          userName: derivedName,
           userEmail: cleanEmail,
-          studentId: '31241023456',
+          studentId: derivedDigits,
           syncStatusText: `Đã đồng bộ Google Calendar · ${cleanEmail}`,
         },
         ui: {
           ...prev.ui,
           backendOnline: false,
-          toastMessage: `Xin chào ${cleanName} (${cleanEmail})`,
+          toastMessage: `Xin chào ${derivedName} (${cleanEmail})`,
         },
       }));
     }

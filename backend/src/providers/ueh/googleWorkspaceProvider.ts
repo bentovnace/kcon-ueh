@@ -88,11 +88,19 @@ export class GoogleWorkspaceUehProvider implements UehProvider {
     if (input.idToken !== undefined && input.idToken !== null && typeof input.idToken !== 'string') {
       throw new AppError(400, 'VALIDATION_ERROR', 'Google id_token phải là chuỗi JWT hợp lệ.');
     }
+    if (
+      input.accessToken !== undefined &&
+      input.accessToken !== null &&
+      typeof input.accessToken !== 'string'
+    ) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Google access_token phải là chuỗi hợp lệ.');
+    }
     if (input.email !== undefined && input.email !== null && typeof input.email !== 'string') {
       throw new AppError(400, 'VALIDATION_ERROR', 'Email UEH phải là chuỗi ký tự.');
     }
 
     const idToken = typeof input.idToken === 'string' ? input.idToken.trim() : '';
+    const accessToken = typeof input.accessToken === 'string' ? input.accessToken.trim() : '';
     const rawEmail = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
     const explicitName =
       typeof input.fullName === 'string' && input.fullName.trim()
@@ -100,6 +108,56 @@ export class GoogleWorkspaceUehProvider implements UehProvider {
         : typeof input.userName === 'string' && input.userName.trim()
           ? input.userName.trim()
           : '';
+
+    if (accessToken) {
+      let userRes: { ok: boolean; status: number; json(): Promise<unknown> };
+      try {
+        userRes = await this.fetcher('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+      } catch {
+        throw new AppError(
+          400,
+          'VALIDATION_ERROR',
+          'Không thể xác thực Google OAuth access_token vào lúc này.',
+        );
+      }
+
+      if (!userRes.ok) {
+        throw new AppError(
+          400,
+          'VALIDATION_ERROR',
+          'Google OAuth access_token không hợp lệ hoặc đã hết hạn.',
+        );
+      }
+
+      const payload = (await userRes.json()) as GoogleTokenInfoResponse;
+      const verifiedEmail = String(payload.email ?? '').trim().toLowerCase();
+      const emailVerified =
+        payload.email_verified === undefined ||
+        payload.email_verified === true ||
+        payload.email_verified === 'true';
+
+      if (!verifiedEmail || !emailVerified) {
+        throw new AppError(
+          400,
+          'VALIDATION_ERROR',
+          'Tài khoản Google chưa xác minh email UEH.',
+        );
+      }
+
+      const domain = this.assertAcademicDomain(verifiedEmail, payload.hd);
+      const profile = deriveStudentProfileFromEmail(verifiedEmail);
+
+      return {
+        email: profile.email,
+        userName: explicitName || (payload.name && payload.name.trim()) || profile.userName,
+        studentId: profile.studentId,
+        domain,
+        verifiedVia: 'google-oauth',
+        hd: payload.hd,
+      };
+    }
 
     if (idToken) {
       let tokenRes: { ok: boolean; status: number; json(): Promise<unknown> };
@@ -200,6 +258,7 @@ export class GoogleWorkspaceUehProvider implements UehProvider {
       supportedModes: ['google-workspace', 'official-ueh'],
       allowedDomains: ALLOWED_DOMAINS,
       googleOidcConfigured: Boolean(this.googleClientId),
+      googleClientId: this.googleClientId || undefined,
       officialApiConfigured: false,
       capabilities: {
         studentSso: true,

@@ -1,4 +1,5 @@
 import React from 'react';
+import { THEME_LIST } from './design-system/tokens';
 import { ErrorBoundary } from './components/atoms';
 import { NotificationBanner } from './components/molecules';
 import { QuickViewModal, StudioHeader } from './components/organisms';
@@ -35,15 +36,45 @@ const KconShell: React.FC = () => {
 
   return (
     <div className="wrap">
-      <StudioHeader
-        activeTab={activeTab}
-        onSwitchTab={switchTab}
-        activeTheme={theme}
-        onSetTheme={setTheme}
-        auth={snapshot.auth}
-        activitiesCount={snapshot.activities.length}
-        onLogout={() => void logout()}
-      />
+      {activeTab === 'tab-login' ? (
+        <div className="login-floating-bar">
+          {snapshot.auth.isSignedIn && (
+            <button
+              type="button"
+              className="pill-btn"
+              onClick={() =>
+                switchTab(snapshot.auth.role === 'btc' ? 'tab-web-admin' : 'tab-web-student')
+              }
+            >
+              Về Cổng {snapshot.auth.role === 'btc' ? 'BTC Admin' : 'Sinh viên'}
+            </button>
+          )}
+          <div className="theme-dots" aria-label="Chọn giao diện KCON">
+            {THEME_LIST.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`theme-swatch-btn${theme === t.id ? ' active' : ''}`}
+                onClick={() => setTheme(t.id)}
+                title={t.label}
+                aria-label={`Giao diện ${t.label}`}
+              >
+                <span className="swatch" style={{ background: t.swatch }} />
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <StudioHeader
+          activeTab={activeTab}
+          onSwitchTab={switchTab}
+          activeTheme={theme}
+          onSetTheme={setTheme}
+          auth={snapshot.auth}
+          activitiesCount={snapshot.activities.length}
+          onLogout={() => void logout()}
+        />
+      )}
 
       {activeTab === 'tab-login' && <LoginPage />}
       {activeTab === 'tab-web-student' && <StudentPortalPage />}

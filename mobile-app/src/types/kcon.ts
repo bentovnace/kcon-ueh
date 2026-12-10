@@ -174,6 +174,7 @@ export interface UehProviderStatus {
   supportedModes: UehProviderMode[];
   allowedDomains: string[];
   googleOidcConfigured: boolean;
+  googleClientId?: string;
   officialApiConfigured: boolean;
   capabilities: {
     studentSso: boolean;

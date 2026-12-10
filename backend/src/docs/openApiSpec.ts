@@ -339,9 +339,12 @@ export function buildOpenApiSpec(port: number): Record<string, unknown> {
           type: 'object',
           properties: {
             idToken: { type: 'string', description: 'Google OIDC id_token (tùy chọn)' },
+            accessToken: { type: 'string', description: 'Google OAuth access_token kèm quyền Calendar (tùy chọn)' },
             email: { type: 'string', description: 'Email UEH (@st.ueh.edu.vn / @ueh.edu.vn)' },
             fullName: { type: 'string', description: 'Họ tên sinh viên (tùy chọn)' },
             userName: { type: 'string', description: 'Bí danh hiển thị (tùy chọn)' },
+            calendarConnected: { type: 'boolean', description: 'Đánh dấu đồng bộ Google Calendar ngay khi đăng nhập' },
+            personalEvents: { type: 'array', items: { type: 'object' }, description: 'Sự kiện lịch cá nhân từ Google Calendar' },
           },
         },
         UehProviderStatus: {
@@ -352,6 +355,7 @@ export function buildOpenApiSpec(port: number): Record<string, unknown> {
             supportedModes: { type: 'array', items: { type: 'string' } },
             allowedDomains: { type: 'array', items: { type: 'string' } },
             googleOidcConfigured: { type: 'boolean' },
+            googleClientId: { type: 'string' },
             officialApiConfigured: { type: 'boolean' },
             capabilities: { type: 'object' },
             diagnostics: { type: 'string' },
