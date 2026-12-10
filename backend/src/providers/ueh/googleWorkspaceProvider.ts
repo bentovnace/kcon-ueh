@@ -7,6 +7,7 @@ import {
   AppError,
   deriveStudentProfileFromEmail,
   isValidEduEmail,
+  isValidEmail,
 } from '../../services/validation.js';
 import type { DrlGroup, PersonalEvent } from '../../types/kcon.js';
 import { parseUehIcsTimetable } from './icsParser.js';
@@ -30,6 +31,7 @@ export type FetchLike = (
 export interface GoogleWorkspaceProviderOptions {
   googleClientId?: string;
   fetcher?: FetchLike;
+  restrictToAcademicDomains?: boolean;
 }
 
 interface GoogleTokenInfoResponse {
@@ -45,9 +47,11 @@ const ALLOWED_DOMAINS = ['st.ueh.edu.vn', 'ueh.edu.vn', '*.edu.vn', '*.edu'];
 export class GoogleWorkspaceUehProvider implements UehProvider {
   private readonly googleClientId: string;
   private readonly fetcher: FetchLike;
+  private readonly restrictToAcademicDomains: boolean;
 
   constructor(options: GoogleWorkspaceProviderOptions = {}) {
     this.googleClientId = (options.googleClientId ?? '').trim();
+    this.restrictToAcademicDomains = Boolean(options.restrictToAcademicDomains);
     this.fetcher =
       options.fetcher ??
       (async (input, init) => {
@@ -66,20 +70,25 @@ export class GoogleWorkspaceUehProvider implements UehProvider {
   }
 
   private assertAcademicDomain(email: string, hd?: string): string {
-    if (!isValidEduEmail(email)) {
-      throw new AppError(
-        400,
-        'VALIDATION_ERROR',
-        'Vui lòng sử dụng email UEH hoặc tên miền giáo dục hợp lệ (@st.ueh.edu.vn, @ueh.edu.vn, .edu).',
-      );
+    if (!isValidEmail(email)) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Vui lòng cung cấp địa chỉ email hợp lệ.');
     }
     const domain = this.extractDomain(email);
-    if (hd && !/\.edu(\.[a-z]{2,})?$/i.test(hd.trim())) {
-      throw new AppError(
-        400,
-        'VALIDATION_ERROR',
-        'Google Workspace domain (hd) không thuộc hệ thống giáo dục UEH (.edu).',
-      );
+    if (this.restrictToAcademicDomains) {
+      if (!isValidEduEmail(email)) {
+        throw new AppError(
+          400,
+          'VALIDATION_ERROR',
+          'Vui lòng sử dụng email UEH hoặc tên miền giáo dục hợp lệ (@st.ueh.edu.vn, @ueh.edu.vn, .edu).',
+        );
+      }
+      if (hd && !/\.edu(\.[a-z]{2,})?$/i.test(hd.trim())) {
+        throw new AppError(
+          400,
+          'VALIDATION_ERROR',
+          'Google Workspace domain (hd) không thuộc hệ thống giáo dục UEH (.edu).',
+        );
+      }
     }
     return domain;
   }
@@ -256,7 +265,7 @@ export class GoogleWorkspaceUehProvider implements UehProvider {
       mode: 'google-workspace',
       ready: true,
       supportedModes: ['google-workspace', 'official-ueh'],
-      allowedDomains: ALLOWED_DOMAINS,
+      allowedDomains: this.restrictToAcademicDomains ? ALLOWED_DOMAINS : ['*'],
       googleOidcConfigured: Boolean(this.googleClientId),
       googleClientId: this.googleClientId || undefined,
       officialApiConfigured: false,
@@ -266,9 +275,11 @@ export class GoogleWorkspaceUehProvider implements UehProvider {
         liveOfficialTimetableApi: false,
         liveOfficialDrlApi: false,
       },
-      diagnostics: this.googleClientId
-        ? 'Google Workspace UEH OIDC (strict aud) và bộ đọc lịch .ics đã sẵn sàng.'
-        : 'Google Workspace UEH (.edu) và bộ đọc lịch .ics đã sẵn sàng.',
+      diagnostics: !this.restrictToAcademicDomains
+        ? 'Google OAuth mở rộng cho phép mọi email hợp lệ (chế độ test) và bộ đọc lịch .ics đã sẵn sàng.'
+        : this.googleClientId
+          ? 'Google Workspace UEH OIDC (strict aud) và bộ đọc lịch .ics đã sẵn sàng.'
+          : 'Google Workspace UEH (.edu) và bộ đọc lịch .ics đã sẵn sàng.',
     };
   }
 }

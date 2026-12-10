@@ -155,8 +155,24 @@ test('GoogleWorkspaceUehProvider validates Google OIDC id_token domain, email_ve
   assert.equal(verified.userName, 'Hoàng Anh');
   assert.equal(verified.verifiedVia, 'google-oidc');
 
+  const gmailVerified = await provider.verifyStudentAuth({ idToken: 'gmail-token' });
+  assert.equal(gmailVerified.email, 'student@gmail.com');
+
+  const strictProvider = new GoogleWorkspaceUehProvider({
+    googleClientId: 'kcon-client-id.apps.googleusercontent.com',
+    restrictToAcademicDomains: true,
+    fetcher: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        email: 'student@gmail.com',
+        email_verified: true,
+        aud: 'kcon-client-id.apps.googleusercontent.com',
+      }),
+    }),
+  });
   await assert.rejects(
-    () => provider.verifyStudentAuth({ idToken: 'gmail-token' }),
+    () => strictProvider.verifyStudentAuth({ idToken: 'gmail-token' }),
     (err: unknown) => err instanceof AppError && err.code === 'VALIDATION_ERROR',
   );
 
@@ -223,11 +239,18 @@ test('UEH endpoints, .ics timetable import conflict recomputation + SQLite persi
     assert.equal(provData.ready, true);
     assert.equal(provData.capabilities.icsTimetableImport, true);
 
-    // 2. POST /api/auth/ueh rejects @gmail.com, accepts empty default & idToken
-    const badAuth = await fetch(`${srv.baseUrl}/api/auth/ueh`, {
+    // 2. POST /api/auth/ueh accepts @gmail.com in open testing mode, rejects malformed email, accepts empty default & idToken
+    const gmailAuth = await fetch(`${srv.baseUrl}/api/auth/ueh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'user@gmail.com' }),
+    });
+    assert.equal(gmailAuth.status, 200);
+
+    const badAuth = await fetch(`${srv.baseUrl}/api/auth/ueh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'invalid-email' }),
     });
     assert.equal(badAuth.status, 400);
 

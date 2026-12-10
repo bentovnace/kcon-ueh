@@ -29,6 +29,7 @@ export function createUehProvider(
 
   return new GoogleWorkspaceUehProvider({
     googleClientId: env.GOOGLE_OAUTH_CLIENT_ID || env.GOOGLE_CLIENT_ID,
+    restrictToAcademicDomains: env.UEH_STRICT_EDU_ONLY === 'true',
     fetcher: options.fetcher,
   });
 }

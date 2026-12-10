@@ -86,8 +86,8 @@ export default function LoginScreen() {
 
   const handleNativeEmailLogin = async () => {
     const clean = emailInput.trim().toLowerCase();
-    if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.edu(\.[a-z]{2,})?$/i.test(clean)) {
-      setModalError('Vui lòng nhập email UEH hợp lệ (@st.ueh.edu.vn hoặc .edu).');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(clean)) {
+      setModalError('Vui lòng nhập địa chỉ email hợp lệ.');
       return;
     }
     setBusy(true);

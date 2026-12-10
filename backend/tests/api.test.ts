@@ -120,11 +120,20 @@ test('Auth endpoints support UEH default, custom .edu, BTC, me, and logout', asy
     assert.equal(defaultLogin.data.auth.userName, 'Minh Anh');
     assert.equal(defaultLogin.data.auth.studentId, '31241023456');
 
-    const invalidLogin = await requestJson<{ error: { code: string } }>(
+    const gmailLogin = await requestJson<{ auth: KconStateSnapshot['auth'] }>(
       srv.baseUrl,
       'POST',
       '/api/auth/ueh',
       { email: 'someone@gmail.com' },
+    );
+    assert.equal(gmailLogin.status, 200);
+    assert.equal(gmailLogin.data.auth.userEmail, 'someone@gmail.com');
+
+    const invalidLogin = await requestJson<{ error: { code: string } }>(
+      srv.baseUrl,
+      'POST',
+      '/api/auth/ueh',
+      { email: 'not-an-email' },
     );
     assert.equal(invalidLogin.status, 400);
     assert.equal(invalidLogin.data.error.code, 'VALIDATION_ERROR');

@@ -44,7 +44,7 @@ const DEFAULT_UEH_PROVIDER_STATUS: UehProviderStatus = {
   mode: 'google-workspace',
   ready: true,
   supportedModes: ['google-workspace', 'official-ueh'],
-  allowedDomains: ['st.ueh.edu.vn', 'ueh.edu.vn', '*.edu.vn', '*.edu'],
+  allowedDomains: ['*'],
   googleOidcConfigured: false,
   officialApiConfigured: false,
   capabilities: {
@@ -419,8 +419,8 @@ export const KconProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { status: 'needs_oauth_setup' as const };
       }
 
-      if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.edu(\.[a-z]{2,})?$/i.test(explicitEmail)) {
-        const msg = 'Vui lòng nhập email UEH hợp lệ (@st.ueh.edu.vn hoặc .edu).';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(explicitEmail)) {
+        const msg = 'Vui lòng nhập địa chỉ email hợp lệ.';
         showToast(`⚠ ${msg}`);
         throw new Error(msg);
       }

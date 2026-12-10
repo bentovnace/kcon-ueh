@@ -59,6 +59,10 @@ export function isValidEduEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.edu(\.[a-z]{2,})?$/i.test(String(email || '').trim());
 }
 
+export function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(String(email || '').trim());
+}
+
 export function deriveStudentProfileFromEmail(email: string): {
   email: string;
   userName: string;
