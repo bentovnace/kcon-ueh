@@ -12,6 +12,11 @@ import {
   AutoSlidingWidgetPreview,
   CompactWidgetsPanel,
 } from '../organisms';
+import { requestKconAndroidWidgetUpdates } from '../../widgets/androidWidgetTaskHandler';
+import {
+  dispatchAllKconScenarioNotifications,
+  dispatchKconLocalNotification,
+} from '../../widgets/notificationCategories';
 
 const MASCOT_GALLERY: { id: MascotId; name: string; asset: MascotAssetName }[] = [
   { id: 'auto', name: 'Đa sắc', asset: 'dino-orange-trophy' },
@@ -36,6 +41,7 @@ export function WidgetsStudioTemplate() {
   const setActiveNotifId = useKconStore((s) => s.setActiveNotifId);
   const handleNotifAction = useKconStore((s) => s.handleNotifAction);
   const openSheet = useKconStore((s) => s.openSheet);
+  const showToast = useKconStore((s) => s.showToast);
   const clearToast = useKconStore((s) => s.clearToast);
   const tokens = THEMES[themeId];
 
@@ -126,6 +132,32 @@ export function WidgetsStudioTemplate() {
                 onAction={(choice) => void handleNotifAction(activeNotif.id, choice)}
               />
             ) : null}
+
+            <View style={styles.nativeActionRow}>
+              <PillButton
+                label="Bắn Notify này (Android)"
+                compact
+                variant="primary"
+                onPress={() => {
+                  if (!activeNotif) return;
+                  void dispatchKconLocalNotification(activeNotif, 1).then((id) => {
+                    if (id) showToast('Đã lên lịch thông báo sau 1 giây — kiểm tra thanh Notify!');
+                  });
+                }}
+              />
+              <PillButton
+                label="Test 4 kịch bản Notify"
+                compact
+                variant="default"
+                onPress={() => {
+                  void dispatchAllKconScenarioNotifications(notifications).then((ids) => {
+                    if (ids.length > 0) {
+                      showToast(`Đã lên lịch ${ids.length} kịch bản Notify cách nhau 3 giây!`);
+                    }
+                  });
+                }}
+              />
+            </View>
           </GlassCard>
 
           {/* 3. Hero 4x2 Auto-Sliding Widget Carousel */}
@@ -134,12 +166,23 @@ export function WidgetsStudioTemplate() {
           {/* 4. Compact 4x1 & 2x2 Pair */}
           <CompactWidgetsPanel />
 
-          {/* 5. Quick-View Sheet Trigger */}
-          <PillButton
-            label="Mở Quick-View Liquid Glass Theo Tab"
-            variant="primary"
-            onPress={() => openSheet('detail')}
-          />
+          {/* 5. Quick-View Sheet & Widget Refresh Triggers */}
+          <View style={styles.nativeActionRow}>
+            <PillButton
+              label="Mở Quick-View Theo Tab"
+              variant="primary"
+              onPress={() => openSheet('detail')}
+            />
+            <PillButton
+              label="Làm mới Widget Android"
+              variant="default"
+              onPress={() => {
+                void requestKconAndroidWidgetUpdates().then(() => {
+                  showToast('Đã đồng bộ Widget màn hình chính');
+                });
+              }}
+            />
+          </View>
         </ScrollView>
       </SafeAreaView>
 
@@ -189,6 +232,11 @@ const styles = StyleSheet.create({
   },
   chipRow: {
     gap: 6,
+  },
+  nativeActionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   toast: {
     position: 'absolute',

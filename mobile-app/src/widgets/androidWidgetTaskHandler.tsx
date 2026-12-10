@@ -1,9 +1,11 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import {
   ColorProp,
   FlexWidget,
   ImageWidget,
   OverlapWidget,
+  requestWidgetUpdate,
   TextWidget,
   type WidgetTaskHandlerProps,
 } from 'react-native-android-widget';
@@ -617,7 +619,10 @@ export function KconAndroidSlide4Widget({ bundle }: { bundle: R4WidgetBundle }) 
   );
 }
 
-export async function kconAndroidWidgetTaskHandler(props: WidgetTaskHandlerProps) {
+export function renderKconAndroidWidgetElement(
+  widgetName: string,
+  slideIdxOverride?: number,
+): React.JSX.Element {
   const state = useKconStore.getState();
   const bundle = buildR4WidgetBundle({
     activities: state.activities,
@@ -627,26 +632,56 @@ export async function kconAndroidWidgetTaskHandler(props: WidgetTaskHandlerProps
     nowIso: state.referenceNow,
   });
 
-  switch (props.widgetInfo.widgetName) {
+  switch (widgetName) {
     case 'KconPill4x1':
-      props.renderWidget(<KconAndroidPill4x1Widget bundle={bundle} />);
-      break;
+      return <KconAndroidPill4x1Widget bundle={bundle} />;
     case 'KconMini2x2':
-      props.renderWidget(<KconAndroidMini2x2Widget bundle={bundle} />);
-      break;
+      return <KconAndroidMini2x2Widget bundle={bundle} />;
     case 'KconCarousel4x2':
     default: {
-      const slideIdx = ((state.ui.curSlide % 4) + 4) % 4;
-      if (slideIdx === 0) {
-        props.renderWidget(<KconAndroidSlide1Widget bundle={bundle} />);
-      } else if (slideIdx === 1) {
-        props.renderWidget(<KconAndroidSlide2Widget bundle={bundle} />);
-      } else if (slideIdx === 2) {
-        props.renderWidget(<KconAndroidSlide3Widget bundle={bundle} />);
-      } else {
-        props.renderWidget(<KconAndroidSlide4Widget bundle={bundle} />);
-      }
-      break;
+      const rawSlide = slideIdxOverride ?? state.ui.curSlide;
+      const slideIdx = ((rawSlide % 4) + 4) % 4;
+      if (slideIdx === 0) return <KconAndroidSlide1Widget bundle={bundle} />;
+      if (slideIdx === 1) return <KconAndroidSlide2Widget bundle={bundle} />;
+      if (slideIdx === 2) return <KconAndroidSlide3Widget bundle={bundle} />;
+      return <KconAndroidSlide4Widget bundle={bundle} />;
     }
   }
+}
+
+export async function kconAndroidWidgetTaskHandler(props: WidgetTaskHandlerProps) {
+  if (props.widgetAction === 'WIDGET_DELETED') {
+    return;
+  }
+
+  if (
+    props.widgetAction === 'WIDGET_CLICK' &&
+    props.clickAction === 'NEXT_SLIDE'
+  ) {
+    const cur = useKconStore.getState().ui.curSlide;
+    useKconStore.getState().goSlide(cur + 1);
+  }
+
+  props.renderWidget(renderKconAndroidWidgetElement(props.widgetInfo.widgetName));
+}
+
+export async function requestKconAndroidWidgetUpdates(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  const widgetNames: ('KconCarousel4x2' | 'KconPill4x1' | 'KconMini2x2')[] = [
+    'KconCarousel4x2',
+    'KconPill4x1',
+    'KconMini2x2',
+  ];
+
+  await Promise.all(
+    widgetNames.map((widgetName) =>
+      requestWidgetUpdate({
+        widgetName,
+        renderWidget: () => renderKconAndroidWidgetElement(widgetName),
+        widgetNotFound: () => {
+          // Widget not yet pinned on home screen
+        },
+      }).catch(() => undefined),
+    ),
+  );
 }

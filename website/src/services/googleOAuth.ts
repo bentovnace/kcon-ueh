@@ -95,8 +95,6 @@ export async function requestGoogleOAuthToken(clientId: string): Promise<string>
     const tokenClient = oauth2.initTokenClient({
       client_id: cleanClientId,
       scope: GOOGLE_OAUTH_SCOPES,
-      hd: 'st.ueh.edu.vn',
-      prompt: 'select_account',
       callback: (resp) => {
         if (resp.error || !resp.access_token) {
           reject(

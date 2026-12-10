@@ -79,8 +79,6 @@ export async function signInWithUehGoogleCalendarWeb(clientId: string): Promise<
     const tc = oauth2.initTokenClient({
       client_id: cleanCid,
       scope: GOOGLE_OAUTH_SCOPES,
-      hd: 'st.ueh.edu.vn',
-      prompt: 'select_account',
       callback: (resp) => {
         if (resp.error || !resp.access_token) {
           reject(new Error(resp.error_description || resp.error || 'Đã hủy đăng nhập Google OAuth.'));

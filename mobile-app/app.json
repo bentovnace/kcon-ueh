@@ -20,10 +20,15 @@
     "android": {
       "edgeToEdgeEnabled": true,
       "package": "vn.edu.ueh.kqm.kcon",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/mascots/dino-orange-trophy.png",
+        "backgroundColor": "#fff7f2"
+      },
       "permissions": [
         "android.permission.INTERNET",
         "android.permission.VIBRATE",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.SCHEDULE_EXACT_ALARM"
       ]
     },
     "web": {
@@ -32,8 +37,57 @@
     },
     "plugins": [
       "expo-router",
-      "expo-notifications",
-      "expo-font"
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/mascots/dino-orange-trophy.png",
+          "color": "#f26c38"
+        }
+      ],
+      "expo-font",
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "KconCarousel4x2",
+              "label": "KCON Cơ hội & Lịch (4x2)",
+              "description": "Thẻ hoạt động UEH DRS & đếm ngược Điểm Rèn Luyện",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000,
+              "previewImage": "./assets/mascots/dino-orange-trophy.png"
+            },
+            {
+              "name": "KconPill4x1",
+              "label": "KCON Sắp đóng đơn (4x1)",
+              "description": "Nhắc nhanh sự kiện KCON sắp hết hạn đăng ký",
+              "minWidth": "250dp",
+              "minHeight": "40dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 1,
+              "resizeMode": "horizontal",
+              "updatePeriodMillis": 1800000,
+              "previewImage": "./assets/mascots/dino-yellow-alert.png"
+            },
+            {
+              "name": "KconMini2x2",
+              "label": "KCON Đếm ngược Mini (2x2)",
+              "description": "Đếm ngược hạn chót & điểm ĐRL mục tiêu",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "none",
+              "updatePeriodMillis": 1800000,
+              "previewImage": "./assets/mascots/dino-celebrate.png"
+            }
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

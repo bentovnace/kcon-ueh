@@ -3,6 +3,10 @@ dist/
 dist-tests/
 .expo/
 web-build/
+android/
+ios/
+*.apk
+*.aab
 *.tsbuildinfo
 backend/data/
 *.sqlite

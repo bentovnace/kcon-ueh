@@ -27,7 +27,8 @@ import { SheetTab } from '../src/types/kcon';
 import { useKconStore } from '../src/store/kconStore';
 import {
   attachKconNotificationResponseListener,
-  registerKconNotificationCategories,
+  configureKconNotifications,
+  dispatchKconLocalNotification,
 } from '../src/widgets/notificationCategories';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -61,8 +62,24 @@ export default function RootLayout() {
   useEffect(() => {
     void initialize();
     const stopSse = startSseSync();
-    void registerKconNotificationCategories();
+    void configureKconNotifications();
     const stopNotif = attachKconNotificationResponseListener();
+
+    let lastSeenTopNotifId = useKconStore.getState().notifications[0]?.id;
+    const unsubNotifWatch = useKconStore.subscribe((state) => {
+      const top = state.notifications[0];
+      if (
+        Platform.OS !== 'web' &&
+        top &&
+        top.id !== lastSeenTopNotifId &&
+        !top.resolved
+      ) {
+        lastSeenTopNotifId = top.id;
+        void dispatchKconLocalNotification(top);
+      } else if (top) {
+        lastSeenTopNotifId = top.id;
+      }
+    });
 
     const handleDeepLink = (url: string | null) => {
       if (!url) return;
@@ -85,6 +102,7 @@ export default function RootLayout() {
     return () => {
       stopSse();
       stopNotif();
+      unsubNotifWatch();
       linkSub.remove();
     };
   }, [initialize, startSseSync, openSheet]);
