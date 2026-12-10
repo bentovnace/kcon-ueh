@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { syncKconSecondaryCalendarWeb } from '../services/googleOAuthWeb';
 import { kconApi, subscribeKconSse } from '../services/kconApi';
 import {
   AuthState,
@@ -306,6 +307,7 @@ export const useKconStore = create<KconStoreState>((set, get) => ({
       calendarConnected: true,
       personalEvents,
     });
+    const nextCalendarEvents = res.kconCalendarEvents ?? get().kconCalendarEvents;
     set((prev) => ({
       auth: res.auth,
       personalEvents: res.personalEvents ?? prev.personalEvents,
@@ -314,9 +316,14 @@ export const useKconStore = create<KconStoreState>((set, get) => ({
       ui: {
         ...prev.ui,
         backendOnline: true,
-        toastMessage: `Đã đăng nhập ${res.auth.userName} & kết nối Google Calendar`,
+        toastMessage: `Đã đăng nhập ${res.auth.userName} & đồng bộ Google Calendar (${personalEvents.length} sự kiện)`,
       },
     }));
+    void syncKconSecondaryCalendarWeb(
+      accessToken,
+      res.auth.kconCalendarName || GCAL_CALENDAR_NAME,
+      nextCalendarEvents,
+    );
   },
 
   loginWithUeh: async (email, userName) => {

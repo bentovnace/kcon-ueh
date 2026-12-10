@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { PersonalEvent } from '../types/kcon';
+import { KconCalendarEvent, PersonalEvent } from '../types/kcon';
 
 const GSI_SCRIPT_SRC = 'https://accounts.google.com/gsi/client';
 const GOOGLE_OAUTH_SCOPES = [
@@ -140,4 +140,66 @@ export async function signInWithUehGoogleCalendarWeb(clientId: string): Promise<
   }
 
   return { accessToken, personalEvents };
+}
+
+export async function syncKconSecondaryCalendarWeb(
+  accessToken: string,
+  calendarName: string,
+  events: KconCalendarEvent[],
+): Promise<string | null> {
+  try {
+    const listRes = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!listRes.ok) return null;
+    const listJson = (await listRes.json()) as {
+      items?: Array<{ id?: string; summary?: string }>;
+    };
+    let kconCalId = listJson.items?.find((c) => c.summary === calendarName && c.id)?.id || null;
+
+    if (!kconCalId) {
+      const createRes = await fetch('https://www.googleapis.com/calendar/v3/calendars', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          summary: calendarName,
+          description: 'Lịch phụ đồng bộ cơ hội & điểm rèn luyện từ KCON UEH.',
+          timeZone: 'Asia/Ho_Chi_Minh',
+        }),
+      });
+      if (createRes.ok) {
+        const created = (await createRes.json()) as { id?: string };
+        kconCalId = created.id || null;
+      }
+    }
+
+    if (!kconCalId) return null;
+
+    for (const ev of events.slice(0, 6)) {
+      await fetch(
+        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(kconCalId)}/events`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            summary: ev.summary,
+            location: ev.location,
+            description: `${ev.reminderText} · Đồng bộ tự động bởi KCON UEH`,
+            start: { dateTime: ev.startAt, timeZone: 'Asia/Ho_Chi_Minh' },
+            end: { dateTime: ev.endAt, timeZone: 'Asia/Ho_Chi_Minh' },
+          }),
+        },
+      ).catch(() => undefined);
+    }
+
+    return kconCalId;
+  } catch {
+    return null;
+  }
 }
