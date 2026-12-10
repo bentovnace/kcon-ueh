@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chính sách Bảo mật · KCON UEH</title>
+    <style>
+      :root {
+        --bg: #f6f7fa;
+        --card: #ffffff;
+        --ink: #17181c;
+        --muted: #686d78;
+        --line: rgba(15, 23, 42, 0.08);
+        --brand: #f26c38;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        padding: 32px 16px 64px;
+        line-height: 1.65;
+      }
+      .card {
+        max-width: 780px;
+        margin: 0 auto;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 24px;
+        padding: 32px 34px;
+        box-shadow: 0 20px 50px -24px rgba(15, 23, 42, 0.14);
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 15px;
+        margin-bottom: 18px;
+      }
+      .mark {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: linear-gradient(135deg, #ff7a45, #f25a29);
+        color: #fff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      h1 { margin: 0 0 8px; font-size: 26px; letter-spacing: -0.02em; }
+      h2 { margin: 24px 0 8px; font-size: 17px; }
+      p, li { color: #2b2f38; font-size: 14.5px; }
+      .meta { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+      a { color: var(--brand); text-decoration: none; font-weight: 600; }
+      .footer {
+        margin-top: 28px;
+        padding-top: 16px;
+        border-top: 1px solid var(--line);
+        font-size: 13px;
+        color: var(--muted);
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="brand">
+        <span class="mark">K</span>
+        <span>KCON · KQM UEH</span>
+      </div>
+      <h1>Chính sách Bảo mật (Privacy Policy)</h1>
+      <p class="meta">Cập nhật lần cuối: 11/12/2026 · Ứng dụng KCON UEH (kcon-website.onrender.com)</p>
+
+      <h2>1. Dữ liệu chúng tôi truy cập từ Google</h2>
+      <p>
+        Khi sinh viên UEH chọn đăng nhập qua tài khoản Google (<code>@st.ueh.edu.vn</code> / <code>@ueh.edu.vn</code>),
+        KCON chỉ yêu cầu các quyền tối thiểu sau:
+      </p>
+      <ul>
+        <li><strong>Thông tin hồ sơ cơ bản</strong> (<code>openid</code>, <code>email</code>, <code>profile</code>): dùng để xác thực tên, email giáo dục và mã số sinh viên.</li>
+        <li><strong>Google Calendar</strong> (<code>calendar.readonly</code>, <code>calendar.events</code>): dùng để kiểm tra khung giờ học trống của bạn và tạo/cập nhật sự kiện trên lịch phụ <em>"KCON - Cơ hội KQM"</em> khi bạn chủ động lưu hoạt động.</li>
+      </ul>
+
+      <h2>2. Mục đích sử dụng &amp; Lưu trữ dữ liệu</h2>
+      <ul>
+        <li>Chỉ hiển thị gợi ý hoạt động ngoại khóa, kiểm tra trùng lịch học và theo dõi tiến độ Điểm rèn luyện (ĐRL) UEH cho chính chủ tài khoản.</li>
+        <li>KCON <strong>không</strong> bán, không chia sẻ dữ liệu Google Calendar hay thông tin cá nhân cho bên thứ ba hoặc phục vụ quảng cáo.</li>
+        <li>Google OAuth Access Token chỉ được dùng trực tiếp trên phiên trình duyệt của bạn khi xác thực và đồng bộ lịch theo thao tác của bạn.</li>
+      </ul>
+
+      <h2>3. Tuân thủ Chính sách Dữ liệu Người dùng của Google (Google API Limited Use)</h2>
+      <p>
+        Việc KCON sử dụng và chuyển giao thông tin nhận được từ Google APIs tuân thủ đầy đủ
+        <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">
+          Google API Services User Data Policy
+        </a>, bao gồm các yêu cầu về Giới hạn sử dụng (Limited Use requirements).
+      </p>
+
+      <h2>4. Quyền thu hồi truy cập &amp; Liên hệ</h2>
+      <p>
+        Bạn có thể ngắt kết nối Google Calendar trực tiếp trong KCON hoặc thu hồi quyền truy cập bất kỳ lúc nào tại
+        <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">Google Account Permissions</a>.
+        Mọi thắc mắc vui lòng liên hệ: <a href="mailto:khoaall150284@gmail.com">khoaall150284@gmail.com</a>.
+      </p>
+
+      <div class="footer">
+        <a href="/">← Quay lại trang chủ KCON UEH</a>
+        <a href="/terms.html">Điều khoản sử dụng →</a>
+      </div>
+    </main>
+  </body>
+</html>

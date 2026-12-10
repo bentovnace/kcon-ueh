@@ -160,7 +160,13 @@ export const WebLoginSplitCard: React.FC<WebLoginSplitCardProps> = ({
           )}
         </div>
 
-        <div className="web-auth-foot">Xác thực qua Google Workspace · @st.ueh.edu.vn</div>
+        <div className="web-auth-foot" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span>Xác thực qua Google Workspace · @st.ueh.edu.vn</span>
+          <span style={{ display: 'inline-flex', gap: 10 }}>
+            <a href="/privacy.html" style={{ color: 'inherit', textDecoration: 'underline', opacity: 0.85 }}>Bảo mật</a>
+            <a href="/terms.html" style={{ color: 'inherit', textDecoration: 'underline', opacity: 0.85 }}>Điều khoản</a>
+          </span>
+        </div>
       </div>
 
       <div className="web-art-col">
