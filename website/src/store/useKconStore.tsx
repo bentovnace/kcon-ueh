@@ -345,7 +345,7 @@ export const KconProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const effectiveGoogleClientId = useMemo(() => {
-    const envId = (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined) || '';
+    const envId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
     return (envId || uehProviderStatus.googleClientId || clientId || '').trim();
   }, [clientId, uehProviderStatus.googleClientId]);
 
@@ -367,7 +367,17 @@ export const KconProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const loginUeh = useCallback(
     async (options?: { clientIdOverride?: string; email?: string; userName?: string }) => {
       const explicitEmail = options?.email?.trim().toLowerCase() || '';
-      const activeClientId = (options?.clientIdOverride ?? effectiveGoogleClientId).trim();
+      let activeClientId = (options?.clientIdOverride ?? effectiveGoogleClientId).trim();
+
+      if (!activeClientId && !explicitEmail) {
+        try {
+          const status = await kconApi.getUehProviderStatus();
+          setUehProviderStatus(status);
+          activeClientId = (status.googleClientId || '').trim();
+        } catch {
+          // handled below
+        }
+      }
 
       if (options?.clientIdOverride?.trim()) {
         setClientId(options.clientIdOverride.trim());

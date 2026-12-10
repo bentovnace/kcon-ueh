@@ -13,8 +13,10 @@ import {
 const DEFAULT_API_BASE = 'http://localhost:4000';
 
 export function getApiBaseUrl(): string {
-  if (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL) {
-    return process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
+  const inlineUrl =
+    typeof process !== 'undefined' && process.env ? process.env.EXPO_PUBLIC_API_URL : undefined;
+  if (inlineUrl) {
+    return inlineUrl.replace(/\/+$/, '');
   }
   return DEFAULT_API_BASE;
 }

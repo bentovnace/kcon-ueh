@@ -262,6 +262,9 @@ const styles = StyleSheet.create({
   },
   bottomSection: {
     gap: 8,
+    width: '100%',
+    maxWidth: 460,
+    alignSelf: 'center',
   },
   glassDock: {
     borderRadius: 28,
