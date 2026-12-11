@@ -8,8 +8,7 @@ const GOOGLE_OAUTH_SCOPES = [
   'openid',
   'email',
   'profile',
-  'https://www.googleapis.com/auth/calendar.readonly',
-  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/calendar',
 ].join(' ');
 
 export function createAuthRoutes(service: KconService): Router {
@@ -90,6 +89,7 @@ export function createAuthRoutes(service: KconService): Router {
       const tokenJson = (await tokenRes.json().catch(() => ({}))) as {
         access_token?: string;
         refresh_token?: string;
+        scope?: string;
         error?: string;
         error_description?: string;
       };
@@ -102,12 +102,31 @@ export function createAuthRoutes(service: KconService): Router {
       }
 
       const accessToken = tokenJson.access_token;
+      const hasCalendarScope = !tokenJson.scope || tokenJson.scope.includes('/auth/calendar');
       service.setGoogleOAuthTokens(accessToken, tokenJson.refresh_token || null);
 
       const loginResult = await service.loginUeh({
         accessToken,
         calendarConnected: true,
       });
+
+      if (!hasCalendarScope) {
+        const missingScopeMsg =
+          'Bạn chưa tick ô cấp quyền Google Calendar ở cửa sổ Google (hãy đăng nhập lại và tick chọn quyền Google Calendar).';
+        const syncedState = await service.syncCalendar({
+          mode: 'google',
+          connected: true,
+          lastError: missingScopeMsg,
+        });
+        res.json({
+          ok: false,
+          auth: syncedState.auth,
+          syncedEventsCount: 0,
+          pushedCount: 0,
+          calendarError: missingScopeMsg,
+        });
+        return;
+      }
 
       const liveSync = await runLiveGoogleCalendarSync({
         accessToken,

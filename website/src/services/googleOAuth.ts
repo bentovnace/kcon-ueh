@@ -5,12 +5,12 @@ const GOOGLE_OAUTH_SCOPES = [
   'openid',
   'email',
   'profile',
-  'https://www.googleapis.com/auth/calendar.readonly',
-  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/calendar',
 ].join(' ');
 
 interface GoogleTokenResponse {
   access_token?: string;
+  scope?: string;
   error?: string;
   error_description?: string;
 }
@@ -79,7 +79,10 @@ export function loadGoogleIdentityScript(): Promise<void> {
   return gsiLoadPromise;
 }
 
-export async function requestGoogleOAuthToken(clientId: string): Promise<string> {
+export async function requestGoogleOAuthToken(clientId: string): Promise<{
+  accessToken: string;
+  hasCalendarScope: boolean;
+}> {
   const cleanClientId = clientId.trim();
   if (!cleanClientId) {
     throw new Error('Thiếu Google OAuth Client ID.');
@@ -91,7 +94,7 @@ export async function requestGoogleOAuthToken(clientId: string): Promise<string>
     throw new Error('Google OAuth Client chưa sẵn sàng trên trình duyệt.');
   }
 
-  return new Promise<string>((resolve, reject) => {
+  return new Promise<{ accessToken: string; hasCalendarScope: boolean }>((resolve, reject) => {
     const tokenClient = oauth2.initTokenClient({
       client_id: cleanClientId,
       scope: GOOGLE_OAUTH_SCOPES,
@@ -102,13 +105,14 @@ export async function requestGoogleOAuthToken(clientId: string): Promise<string>
           );
           return;
         }
-        resolve(resp.access_token);
+        const hasCalendarScope = !resp.scope || resp.scope.includes('/auth/calendar');
+        resolve({ accessToken: resp.access_token, hasCalendarScope });
       },
       error_callback: (err) => {
         reject(new Error(err?.message || 'Cửa sổ Google OAuth bị đóng hoặc chặn popup.'));
       },
     });
-    tokenClient.requestAccessToken({ prompt: 'select_account' });
+    tokenClient.requestAccessToken({ prompt: 'consent select_account' });
   });
 }
 
@@ -320,7 +324,17 @@ export async function signInWithUehGoogleCalendar(
   pushedCount: number;
   calendarError: string | null;
 }> {
-  const accessToken = await requestGoogleOAuthToken(clientId);
+  const { accessToken, hasCalendarScope } = await requestGoogleOAuthToken(clientId);
+  if (!hasCalendarScope) {
+    return {
+      accessToken,
+      personalEvents: [],
+      kconCalendarId: null,
+      pushedCount: 0,
+      calendarError:
+        'Bạn chưa tick ô cấp quyền Google Calendar ở cửa sổ Google (hãy kết nối lại và tick chọn quyền Google Calendar).',
+    };
+  }
   const primaryRes = await fetchGooglePrimaryEvents(accessToken);
   const secondaryRes = await syncKconSecondaryCalendar(accessToken, calendarName, kconEvents);
   return {
