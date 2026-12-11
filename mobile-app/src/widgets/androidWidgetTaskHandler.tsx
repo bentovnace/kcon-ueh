@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import {
   ColorProp,
   FlexWidget,
@@ -404,10 +404,12 @@ export function KconAndroidSlide2Widget({ bundle }: { bundle: R4WidgetBundle }) 
         </FlexWidget>
 
         <FlexWidget style={{ flexDirection: 'row', flexGap: 4, paddingRight: 76 }}>
-          {slide2.drlPills.map((p) => (
+          {slide2.drlPills.slice(0, 2).map((p) => (
             <TextWidget
               key={p.label}
               text={p.label}
+              maxLines={1}
+              truncate="END"
               style={{
                 fontSize: 9.5,
                 fontWeight: p.done ? '700' : '600',
@@ -890,6 +892,28 @@ export async function kconAndroidWidgetTaskHandler(props: WidgetTaskHandlerProps
 
 export async function requestKconAndroidWidgetUpdates(): Promise<void> {
   if (Platform.OS !== 'android') return;
+
+  const state = useKconStore.getState();
+  const bundle = buildR4WidgetBundle({
+    activities: state.activities,
+    drlGroups: state.drlGroups,
+    baseCompletedCount: state.baseCompletedCount,
+    activeMascot: state.ui.activeMascot,
+    nowIso: state.referenceNow,
+  });
+
+  const nativeSync = NativeModules?.KconWidgetSync as
+    | { updateWidgetData?: (bundleJson: string) => void }
+    | undefined;
+  if (nativeSync?.updateWidgetData) {
+    try {
+      nativeSync.updateWidgetData(JSON.stringify(bundle));
+      return;
+    } catch {
+      // Fallback below if native module is unavailable
+    }
+  }
+
   const widgetNames: ('KconCarousel4x2' | 'KconPill4x1' | 'KconMini2x2')[] = [
     'KconCarousel4x2',
     'KconPill4x1',

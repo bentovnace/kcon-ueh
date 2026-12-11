@@ -181,13 +181,19 @@ export function buildR4WidgetBundle(params: {
   // Slide 1: Warm Hairline Next 3 (strictly max 3 rows, zero M1-M5, zero reminder text)
   const top3 = eligible.slice(0, 3);
   const slide1: Slide1Data = {
-    headerTitle: `Hôm nay · ${top3.length} hoạt động`,
+    headerTitle:
+      top3.length > 0
+        ? `⚡ Kèo hôm nay · ${top3.length} gợi ý`
+        : 'Hôm nay · 0 hoạt động',
     headerStatusPill: missingCount > 0 ? `Thiếu ${missingCount} nhóm ĐRL` : 'Đủ các nhóm ĐRL ✓',
     rows: top3.map((act, idx) => {
       const grp = params.drlGroups.find((g) => g.id === act.drlGroupId);
       const cd = formatCountdown(act.regDeadlineAt, nowIso);
       const vp = getVnParts(act.eventStartAt);
-      const timePill = idx === 0 && cd.urgent ? cd.short : `${vp.dayLabel} ${formatTimeHM(act.eventStartAt)}`;
+      const timePill =
+        idx === 0 && cd.urgent
+          ? `🔥 ${cd.short}`
+          : `${vp.dayLabel} ${formatTimeHM(act.eventStartAt)}`;
       return {
         activityId: act.id,
         shortTitle: act.shortTitle,
@@ -209,7 +215,10 @@ export function buildR4WidgetBundle(params: {
   const slide2: Slide2Data = {
     countdownText: cd2.long,
     targetDeadlineIso: spotlight?.regDeadlineAt || null,
-    subText: spotlight && grp2 ? `${spotlight.shortTitle} · ${grp2.shortName}` : 'Chưa có kèo sắp đóng đơn',
+    subText:
+      spotlight && grp2
+        ? `${spotlight.shortTitle} · Bù +${spotlight.drlPoints}đ ${grp2.shortName}`
+        : 'ĐRL kỳ này đã an toàn tuyệt đối',
     drlPills: buildSlide2DrlPills(params.drlGroups),
     activityId: spotlight?.id || null,
     mascotKey: resolveWidgetMascotKey(activeMascot, 'dino-urgent'),
@@ -240,9 +249,9 @@ export function buildR4WidgetBundle(params: {
       drlTag: `${grp3?.shortName || 'ĐRL'} · +${spotlight.drlPoints}đ`,
       title: spotlight.shortTitle,
       metaLine: `${sp.dayLabel}, ${pad2(sp.day)}/${pad2(sp.month)} · ${formatTimeHM(spotlight.eventStartAt)} · ${spotlight.location}`,
-      conflictLabel: spotlight.hasConflict ? 'Trùng lịch' : 'Trống lịch',
+      conflictLabel: spotlight.hasConflict ? '⚠ Trùng giờ học' : '✓ Trống lịch · Chốt ngay',
       hasConflict: spotlight.hasConflict,
-      extraCountLabel: extraCount > 0 ? `+${extraCount} hoạt động` : null,
+      extraCountLabel: extraCount > 0 ? `+${extraCount} kèo khác` : null,
       mascotKey: resolveWidgetMascotKey(activeMascot, 'dino-teal-wave'),
     };
   }
@@ -252,9 +261,9 @@ export function buildR4WidgetBundle(params: {
   const totalActs = params.baseCompletedCount + savedCount;
   const totalScore = computeTotalDrlScore(params.drlGroups);
   const milestoneLabel =
-    totalScore >= 90 ? 'Mốc Xuất sắc +' : totalScore >= 80 ? 'Mốc Xuất sắc' : 'Mốc Tốt';
+    totalScore >= 90 ? 'Xuất sắc +' : totalScore >= 80 ? 'Mốc Xuất sắc' : 'Mốc Tốt';
   const slide4: Slide4Data = {
-    kicker: 'HÀNH TRÌNH KỲ NÀY',
+    kicker: '🏆 HÀNH TRÌNH · FLEX NHẸ',
     activitiesCountText: `${totalActs} hoạt động`,
     scoreSubText: `${totalScore} / 100đ ĐRL dự kiến`,
     milestoneLabel,
@@ -270,14 +279,14 @@ export function buildR4WidgetBundle(params: {
         return {
           activityId: spotlight.id,
           title: spotlight.shortTitle,
-          subtitle: `${sp.dayLabel} ${formatTimeHM(spotlight.eventStartAt)} · ${spotlight.location}`,
-          countdownShort: cd.short,
+          subtitle: `${sp.dayLabel} ${formatTimeHM(spotlight.eventStartAt)} · ${spotlight.location} · +${spotlight.drlPoints}đ`,
+          countdownShort: `🔥 ${cd.short}`,
           mascotKey: resolveWidgetMascotKey(activeMascot, 'dino-yellow-alert'),
         };
       })()
     : {
         activityId: null,
-        title: 'Chưa có kèo gấp · Mở App KCON',
+        title: 'Hết kèo gấp · Chill thôi',
         subtitle: 'ĐRL đã sẵn sàng cho kỳ này',
         countdownShort: 'Mở App',
         mascotKey: resolveWidgetMascotKey(activeMascot, 'dino-yellow-alert'),
@@ -291,7 +300,7 @@ export function buildR4WidgetBundle(params: {
           activityId: spotlight.id,
           countdownLong: cd.long,
           title: spotlight.shortTitle,
-          drlTag: `${grp?.shortName || 'ĐRL'} · +${spotlight.drlPoints}đ`,
+          drlTag: `${spotlight.hasConflict ? '⚠ Trùng' : '✓ Trống'} · +${spotlight.drlPoints}đ ${grp?.shortName || ''}`.trim(),
           mascotKey: resolveWidgetMascotKey(activeMascot, 'dino-celebrate'),
         };
       })()
@@ -312,7 +321,7 @@ export function buildR4WidgetBundle(params: {
       return {
         activityId: act.id,
         title: act.shortTitle,
-        subtitle: `${grp?.shortName || 'ĐRL'} · ${sp.dayLabel} ${formatTimeHM(act.eventStartAt)}`,
+        subtitle: `${grp?.shortName || 'ĐRL'} · ${sp.dayLabel} ${formatTimeHM(act.eventStartAt)} · +${act.drlPoints}đ`,
         countdownShort: cd.short,
         mascotKey: resolveWidgetMascotKey(
           activeMascot,
@@ -322,11 +331,11 @@ export function buildR4WidgetBundle(params: {
     }),
     {
       activityId: null,
-      title: `Tổng điểm ĐRL: ${totalScore}/100đ`,
+      title: `🎯 ĐRL: ${totalScore}/100đ (${milestoneLabel})`,
       subtitle:
         missingCount > 0
-          ? `Còn thiếu ${missingCount} nhóm để đạt trần`
-          : 'Đã hoàn thành 5/5 nhóm ĐRL ✓',
+          ? `Thiếu ${missingCount} nhóm · KCON đang lọc kèo bù`
+          : 'Đủ 5/5 nhóm ĐRL · Flex nhẹ thôi!',
       countdownShort: `${totalScore}đ`,
       mascotKey: resolveWidgetMascotKey(activeMascot, 'dino-celebrate'),
     },
@@ -339,9 +348,9 @@ export function buildR4WidgetBundle(params: {
       countdownLong: `${totalScore}/100đ`,
       title:
         missingCount > 0
-          ? `Thiếu ${missingCount} nhóm ĐRL`
+          ? `Thiếu ${missingCount} nhóm · Gợi ý bù`
           : 'Đủ 5/5 nhóm ĐRL ✓',
-      drlTag: `${totalActs} hoạt động kỳ này`,
+      drlTag: `${totalActs} hoạt động · ${milestoneLabel}`,
       mascotKey: resolveWidgetMascotKey(activeMascot, 'dino-flex'),
     },
     ...(eligible[1]

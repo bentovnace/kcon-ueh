@@ -14,10 +14,13 @@ export function ensureAndroidWidgetRegistered(): void {
 
   try {
     registerWidgetTaskHandler(kconAndroidWidgetTaskHandler);
+    void requestKconAndroidWidgetUpdates();
     useKconStore.subscribe((state, prev) => {
       if (
         state.activities !== prev.activities ||
         state.drlGroups !== prev.drlGroups ||
+        state.baseCompletedCount !== prev.baseCompletedCount ||
+        state.referenceNow !== prev.referenceNow ||
         state.ui.activeMascot !== prev.ui.activeMascot ||
         state.ui.curSlide !== prev.ui.curSlide
       ) {
