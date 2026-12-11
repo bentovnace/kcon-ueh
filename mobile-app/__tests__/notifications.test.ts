@@ -340,6 +340,86 @@ describe('Android Interactive Notifications & Home Screen Widgets (All 4 Scenari
     });
     expect(useKconStore.getState().ui.curSlide).toBe((beforeSlide + 1) % 4);
 
+    // Previous & explicit slide index clicks on 4x2 widget
+    await kconAndroidWidgetTaskHandler({
+      widgetInfo: {
+        widgetName: 'KconCarousel4x2',
+        widgetId: 10,
+        width: 320,
+        height: 180,
+        screenInfo: {
+          screenHeightDp: 800,
+          screenWidthDp: 390,
+          density: 3,
+          densityDpi: 440,
+          fontScale: 1,
+        },
+      },
+      widgetAction: 'WIDGET_CLICK',
+      clickAction: 'PREV_SLIDE',
+      renderWidget: (el) => rendered.push(el),
+    });
+    expect(useKconStore.getState().ui.curSlide).toBe(beforeSlide);
+
+    await kconAndroidWidgetTaskHandler({
+      widgetInfo: {
+        widgetName: 'KconCarousel4x2',
+        widgetId: 10,
+        width: 320,
+        height: 180,
+        screenInfo: {
+          screenHeightDp: 800,
+          screenWidthDp: 390,
+          density: 3,
+          densityDpi: 440,
+          fontScale: 1,
+        },
+      },
+      widgetAction: 'WIDGET_CLICK',
+      clickAction: 'SELECT_SLIDE',
+      clickActionData: { slideIndex: 3 },
+      renderWidget: (el) => rendered.push(el),
+    });
+    expect(useKconStore.getState().ui.curSlide).toBe(3);
+
+    // Cycle 4x1 & 2x2 compact cards on click
+    await kconAndroidWidgetTaskHandler({
+      widgetInfo: {
+        widgetName: 'KconPill4x1',
+        widgetId: 11,
+        width: 320,
+        height: 80,
+        screenInfo: {
+          screenHeightDp: 800,
+          screenWidthDp: 390,
+          density: 3,
+          densityDpi: 440,
+          fontScale: 1,
+        },
+      },
+      widgetAction: 'WIDGET_CLICK',
+      clickAction: 'NEXT_PILL_SLIDE',
+      renderWidget: (el) => rendered.push(el),
+    });
+    await kconAndroidWidgetTaskHandler({
+      widgetInfo: {
+        widgetName: 'KconMini2x2',
+        widgetId: 12,
+        width: 160,
+        height: 160,
+        screenInfo: {
+          screenHeightDp: 800,
+          screenWidthDp: 390,
+          density: 3,
+          densityDpi: 440,
+          fontScale: 1,
+        },
+      },
+      widgetAction: 'WIDGET_CLICK',
+      clickAction: 'NEXT_MINI_SLIDE',
+      renderWidget: (el) => rendered.push(el),
+    });
+
     // Programmatic home-screen widget refresh updates all 3 widgets
     await requestKconAndroidWidgetUpdates();
     expect(requestWidgetUpdate).toHaveBeenCalledTimes(3);

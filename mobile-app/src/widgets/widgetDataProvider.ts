@@ -123,6 +123,8 @@ export interface R4WidgetBundle {
   slide4: Slide4Data;
   compact4x1: Compact4x1Data;
   compact2x2: Compact2x2Data;
+  compact4x1Cards: Compact4x1Data[];
+  compact2x2Cards: Compact2x2Data[];
 }
 
 export function getSpotlightActivity(
@@ -301,6 +303,72 @@ export function buildR4WidgetBundle(params: {
         mascotKey: resolveWidgetMascotKey(activeMascot, 'dino-celebrate'),
       };
 
+  const compact4x1Cards: Compact4x1Data[] = [
+    compact4x1,
+    ...eligible.slice(1, 3).map((act, idx) => {
+      const sp = getVnParts(act.eventStartAt);
+      const cd = formatCountdown(act.regDeadlineAt, nowIso);
+      const grp = params.drlGroups.find((g) => g.id === act.drlGroupId);
+      return {
+        activityId: act.id,
+        title: act.shortTitle,
+        subtitle: `${grp?.shortName || 'ĐRL'} · ${sp.dayLabel} ${formatTimeHM(act.eventStartAt)}`,
+        countdownShort: cd.short,
+        mascotKey: resolveWidgetMascotKey(
+          activeMascot,
+          idx === 0 ? 'dino-teal-wave' : 'dino-lavender-study',
+        ),
+      };
+    }),
+    {
+      activityId: null,
+      title: `Tổng điểm ĐRL: ${totalScore}/100đ`,
+      subtitle:
+        missingCount > 0
+          ? `Còn thiếu ${missingCount} nhóm để đạt trần`
+          : 'Đã hoàn thành 5/5 nhóm ĐRL ✓',
+      countdownShort: `${totalScore}đ`,
+      mascotKey: resolveWidgetMascotKey(activeMascot, 'dino-celebrate'),
+    },
+  ];
+
+  const compact2x2Cards: Compact2x2Data[] = [
+    compact2x2,
+    {
+      activityId: null,
+      countdownLong: `${totalScore}/100đ`,
+      title:
+        missingCount > 0
+          ? `Thiếu ${missingCount} nhóm ĐRL`
+          : 'Đủ 5/5 nhóm ĐRL ✓',
+      drlTag: `${totalActs} hoạt động kỳ này`,
+      mascotKey: resolveWidgetMascotKey(activeMascot, 'dino-flex'),
+    },
+    ...(eligible[1]
+      ? [
+          (() => {
+            const act2 = eligible[1];
+            const grp2b = params.drlGroups.find((g) => g.id === act2.drlGroupId);
+            const cd2b = formatCountdown(act2.regDeadlineAt, nowIso);
+            return {
+              activityId: act2.id,
+              countdownLong: cd2b.long,
+              title: act2.shortTitle,
+              drlTag: `${grp2b?.shortName || 'ĐRL'} · +${act2.drlPoints}đ`,
+              mascotKey: resolveWidgetMascotKey(activeMascot, 'dino-urgent'),
+            };
+          })(),
+        ]
+      : []),
+    {
+      activityId: slide1.rows[0]?.activityId || null,
+      countdownLong: `${top3.length} kèo`,
+      title: slide1.rows[0]?.shortTitle || 'Lịch tuần KCON',
+      drlTag: slide1.rows[0]?.timePill || 'Mở App xem lịch',
+      mascotKey: resolveWidgetMascotKey(activeMascot, 'dino-orange-trophy'),
+    },
+  ];
+
   return {
     updatedAt: nowIso,
     slide1,
@@ -309,5 +377,7 @@ export function buildR4WidgetBundle(params: {
     slide4,
     compact4x1,
     compact2x2,
+    compact4x1Cards,
+    compact2x2Cards,
   };
 }
