@@ -1,38 +1,18 @@
-import React, { useEffect } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   Calendar,
   ChevronDown,
   ChevronRight,
-  ExternalLink,
   LogIn,
   LogOut,
   RefreshCw,
-  Upload,
 } from 'lucide-react-native';
 import { PRIMITIVES, THEMES } from '../../theme/tokens';
 import { KconCalendarEvent } from '../../types/kcon';
 import { GCAL_CALENDAR_NAME, formatEventRange } from '../../utils/dateAndSchedule';
-import { getApiDocsUrl } from '../../services/kconApi';
-import { getProviderLabel } from '../../utils/providerLabel';
 import { useKconStore } from '../../store/kconStore';
 import { PillButton, StatusDot } from '../atoms';
-
-/** Opens a native browser file picker on web only; never touches DOM globals on iOS/Android. */
-function pickIcsFileOnWeb(onText: (text: string) => void): void {
-  if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = '.ics,text/calendar';
-  input.onchange = () => {
-    const file = input.files && input.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => onText(String(reader.result || ''));
-    reader.readAsText(file);
-  };
-  input.click();
-}
 
 export interface GcalSyncCardProps {
   expanded: boolean;
@@ -47,29 +27,13 @@ export function GcalSyncCard({ expanded, onToggleExpand }: GcalSyncCardProps) {
   const simulateDeleteCalendarEvent = useKconStore(
     (s) => s.simulateDeleteCalendarEvent,
   );
-  const uehProviderStatus = useKconStore((s) => s.uehProviderStatus);
-  const loadUehProviderStatus = useKconStore((s) => s.loadUehProviderStatus);
-  const importIcsTimetable = useKconStore((s) => s.importIcsTimetable);
-  const showToast = useKconStore((s) => s.showToast);
   const tokens = THEMES[themeId];
 
-  useEffect(() => {
-    void loadUehProviderStatus();
-  }, [loadUehProviderStatus]);
-
-  const handleImportIcs = () => {
-    if (Platform.OS === 'web') {
-      pickIcsFileOnWeb((text) => void importIcsTimetable(text));
-    } else {
-      showToast('Chia sẻ tệp .ics từ Google Calendar hoặc UEH để nhập lịch học vào KCON');
-    }
-  };
-
-  const handleOpenDocs = () => {
-    void Linking.openURL(getApiDocsUrl()).catch(() => {
-      showToast('Không thể mở trang API Docs lúc này');
-    });
-  };
+  const statusCopy = auth.lastError
+    ? auth.lastError
+    : auth.connected
+      ? 'Đã kết nối'
+      : 'Chưa kết nối';
 
   return (
     <View style={[styles.panel, { borderTopColor: tokens.line }]}>
@@ -111,39 +75,23 @@ export function GcalSyncCard({ expanded, onToggleExpand }: GcalSyncCardProps) {
       <View style={styles.statusRow}>
         <StatusDot
           size={6}
-          color={auth.connected ? tokens.drlCompleted : tokens.brand}
+          color={
+            auth.lastError
+              ? tokens.urgencyHot
+              : auth.connected
+                ? tokens.drlCompleted
+                : tokens.brand
+          }
         />
         <Text
-          numberOfLines={1}
-          style={[styles.statusText, { color: tokens.textSecondary }]}
-        >
-          {auth.syncStatusText}
-        </Text>
-      </View>
-
-      <View style={styles.providerRow}>
-        <View
+          numberOfLines={auth.lastError ? 2 : 1}
           style={[
-            styles.providerBadge,
-            { backgroundColor: tokens.brandSoft, borderColor: tokens.line },
+            styles.statusText,
+            { color: auth.lastError ? tokens.urgencyHot : tokens.textSecondary },
           ]}
         >
-          <Text style={[styles.providerBadgeText, { color: tokens.brand }]}>
-            {getProviderLabel(uehProviderStatus?.mode)}
-          </Text>
-        </View>
-        <PillButton
-          label="Nhập .ics UEH"
-          compact
-          icon={<Upload size={11} color={tokens.textPrimary} />}
-          onPress={handleImportIcs}
-        />
-        <PillButton
-          label="API Docs"
-          compact
-          icon={<ExternalLink size={11} color={tokens.textPrimary} />}
-          onPress={handleOpenDocs}
-        />
+          {statusCopy}
+        </Text>
       </View>
 
       {expanded ? (
@@ -158,9 +106,7 @@ export function GcalSyncCard({ expanded, onToggleExpand }: GcalSyncCardProps) {
                 style={[
                   styles.calItem,
                   {
-                    backgroundColor: tokens.isDark
-                      ? 'rgba(255,255,255,0.05)'
-                      : 'rgba(255,255,255,0.68)',
+                    backgroundColor: tokens.surfaceSubtle,
                     borderColor: tokens.line,
                   },
                 ]}
@@ -213,7 +159,6 @@ export function LiquidGlassHeader({
   onOpenLogin,
 }: LiquidGlassHeaderProps) {
   const themeId = useKconStore((s) => s.ui.theme);
-  const setTheme = useKconStore((s) => s.setTheme);
   const auth = useKconStore((s) => s.auth);
   const logout = useKconStore((s) => s.logout);
   const calPreviewOpen = useKconStore((s) => s.ui.calPreviewOpen);
@@ -227,7 +172,7 @@ export function LiquidGlassHeader({
   const subText =
     auth.isSignedIn && auth.userEmail
       ? `${auth.userEmail} · ${weekRangeLabel}`
-      : `Chớp một Glance, Chốt từng Chance · ${weekRangeLabel}`;
+      : weekRangeLabel;
 
   return (
     <View style={styles.headerWrap}>
@@ -268,7 +213,7 @@ export function LiquidGlassHeader({
                 },
               ]}
             >
-              {auth.connected ? 'Google Cal Live' : 'Google Cal'}
+              {auth.connected ? 'Đã kết nối' : 'Chưa kết nối'}
             </Text>
           </Pressable>
 
@@ -291,46 +236,6 @@ export function LiquidGlassHeader({
             />
           )}
         </View>
-      </View>
-
-      {/* 4-theme switcher dots matching widget-showcase.html */}
-      <View style={styles.themeRow}>
-        {(Object.keys(THEMES) as Array<keyof typeof THEMES>).map((tKey) => {
-          const item = THEMES[tKey];
-          const active = tKey === themeId;
-          return (
-            <Pressable
-              key={tKey}
-              onPress={() => setTheme(tKey)}
-              style={[
-                styles.themeChip,
-                {
-                  backgroundColor: active ? tokens.brand : tokens.surfaceCard,
-                  borderColor: active ? tokens.brand : tokens.line,
-                },
-              ]}
-            >
-              <View
-                style={[
-                  styles.swatch,
-                  {
-                    backgroundColor: item.swatch,
-                    borderWidth: active ? 1.5 : 0,
-                    borderColor: '#ffffff',
-                  },
-                ]}
-              />
-              <Text
-                style={[
-                  styles.themeChipText,
-                  { color: active ? '#ffffff' : tokens.textPrimary },
-                ]}
-              >
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
       </View>
 
       <GcalSyncCard expanded={calPreviewOpen} onToggleExpand={toggleCalPreview} />
@@ -380,29 +285,6 @@ const styles = StyleSheet.create({
     fontFamily: PRIMITIVES.fonts.viBold,
     fontSize: 10.5,
   },
-  themeRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  themeChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 4.5,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  swatch: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-  },
-  themeChipText: {
-    fontFamily: PRIMITIVES.fonts.viSemiBold,
-    fontSize: 11,
-  },
   panel: {
     borderTopWidth: 1,
     paddingTop: 9,
@@ -445,22 +327,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-  },
-  providerRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 6,
-  },
-  providerBadge: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  providerBadgeText: {
-    fontFamily: PRIMITIVES.fonts.viBold,
-    fontSize: 10.5,
   },
   statusText: {
     fontFamily: PRIMITIVES.fonts.viRegular,

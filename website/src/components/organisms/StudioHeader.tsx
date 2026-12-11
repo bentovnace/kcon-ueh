@@ -1,13 +1,10 @@
 import React from 'react';
-import { THEME_LIST } from '../../design-system/tokens';
-import type { AppTopTab, AuthState, KconTheme } from '../../types/kcon';
+import type { AppTopTab, AuthState } from '../../types/kcon';
 import { Avatar, Badge, Icon } from '../atoms';
 
 export interface StudioHeaderProps {
   activeTab: AppTopTab;
   onSwitchTab: (tab: AppTopTab) => void;
-  activeTheme: KconTheme;
-  onSetTheme: (theme: KconTheme) => void;
   auth: AuthState;
   activitiesCount: number;
   onLogout: () => void;
@@ -16,8 +13,6 @@ export interface StudioHeaderProps {
 export const StudioHeader: React.FC<StudioHeaderProps> = ({
   activeTab,
   onSwitchTab,
-  activeTheme,
-  onSetTheme,
   auth,
   activitiesCount,
   onLogout,
@@ -68,21 +63,6 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
       </nav>
 
       <div className="controls">
-        <div className="theme-dots" aria-label="Đổi màu giao diện">
-          {THEME_LIST.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={`theme-swatch-btn${activeTheme === t.id ? ' active' : ''}`}
-              onClick={() => onSetTheme(t.id)}
-              title={t.label}
-              aria-label={`Giao diện ${t.label}`}
-            >
-              <span className="swatch" style={{ background: t.swatch }} />
-            </button>
-          ))}
-        </div>
-
         {auth.isSignedIn ? (
           <div className="header-user-cluster">
             <span className="header-user-name" title={auth.userEmail || shortAccount}>

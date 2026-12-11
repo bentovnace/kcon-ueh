@@ -118,65 +118,107 @@ interface GoogleCalendarApiEvent {
   status?: string;
   start?: { dateTime?: string; date?: string };
   end?: { dateTime?: string; date?: string };
+  extendedProperties?: { private?: Record<string, string> };
 }
 
-export async function fetchGooglePrimaryEvents(accessToken: string): Promise<PersonalEvent[]> {
-  const now = Date.now();
-  const timeMin = new Date(now - 7 * 24 * 3600_000).toISOString();
-  const timeMax = new Date(now + 21 * 24 * 3600_000).toISOString();
-  const params = new URLSearchParams({
-    timeMin,
-    timeMax,
-    singleEvents: 'true',
-    orderBy: 'startTime',
-    maxResults: '40',
-  });
-
-  const res = await fetch(
-    `https://www.googleapis.com/calendar/v3/calendars/primary/events?${params.toString()}`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    }
-  );
-  if (!res.ok) {
-    return [];
+async function readGoogleCalError(res: Response, fallback: string): Promise<string> {
+  const payload = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+  const rawMsg = payload?.error?.message || fallback;
+  if (res.status === 403 && /has not been used|disabled|accessNotConfigured/i.test(rawMsg)) {
+    return 'Google Calendar API chưa được bật trong Google Cloud Console (hãy bật Google Calendar API).';
   }
-  const data = (await res.json()) as { items?: GoogleCalendarApiEvent[] };
-  const items = Array.isArray(data.items) ? data.items : [];
+  if (res.status === 401) {
+    return 'Phiên Google OAuth đã hết hạn — bấm Kết nối / Đăng nhập lại.';
+  }
+  return `Google Calendar (${res.status}): ${rawMsg}`;
+}
 
-  return items
-    .filter((ev) => ev.status !== 'cancelled' && ev.start && ev.end)
-    .map((ev, idx): PersonalEvent | null => {
-      const startAt = ev.start?.dateTime || (ev.start?.date ? `${ev.start.date}T07:00:00+07:00` : '');
-      const endAt = ev.end?.dateTime || (ev.end?.date ? `${ev.end.date}T17:00:00+07:00` : '');
-      if (!startAt || !endAt) return null;
-      if (new Date(startAt).getTime() >= new Date(endAt).getTime()) return null;
+export async function fetchGooglePrimaryEvents(accessToken: string): Promise<{
+  events: PersonalEvent[] | null;
+  error: string | null;
+}> {
+  try {
+    const now = Date.now();
+    const timeMin = new Date(now - 14 * 24 * 3600_000).toISOString();
+    const timeMax = new Date(now + 60 * 24 * 3600_000).toISOString();
+    const params = new URLSearchParams({
+      timeMin,
+      timeMax,
+      singleEvents: 'true',
+      orderBy: 'startTime',
+      maxResults: '60',
+    });
+
+    const res = await fetch(
+      `https://www.googleapis.com/calendar/v3/calendars/primary/events?${params.toString()}`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }
+    );
+    if (!res.ok) {
       return {
-        id: ev.id ? `gcal-${ev.id}` : `gcal-${idx}-${Date.now()}`,
-        title: ev.summary?.trim() || 'Sự kiện Google Calendar',
-        startAt,
-        endAt,
-        source: 'google',
+        events: null,
+        error: await readGoogleCalError(res, `HTTP ${res.status} khi đọc Google Calendar`),
       };
-    })
-    .filter((x): x is PersonalEvent => Boolean(x));
+    }
+    const data = (await res.json()) as { items?: GoogleCalendarApiEvent[] };
+    const items = Array.isArray(data.items) ? data.items : [];
+
+    const events = items
+      .filter((ev) => ev.status !== 'cancelled' && ev.start && ev.end)
+      .map((ev, idx): PersonalEvent | null => {
+        const startAt = ev.start?.dateTime || (ev.start?.date ? `${ev.start.date}T07:00:00+07:00` : '');
+        const endAt = ev.end?.dateTime
+          ? ev.end.dateTime
+          : ev.start?.date
+            ? `${ev.start.date}T17:00:00+07:00`
+            : '';
+        if (!startAt || !endAt) return null;
+        if (new Date(startAt).getTime() >= new Date(endAt).getTime()) return null;
+        return {
+          id: ev.id ? `gcal-${ev.id}` : `gcal-${idx}-${Date.now()}`,
+          title: ev.summary?.trim() || 'Sự kiện Google Calendar',
+          startAt,
+          endAt,
+          source: 'google',
+        };
+      })
+      .filter((x): x is PersonalEvent => Boolean(x));
+
+    return { events, error: null };
+  } catch (err) {
+    return {
+      events: null,
+      error: err instanceof Error ? err.message : 'Không thể kết nối Google Calendar.',
+    };
+  }
 }
 
 export async function syncKconSecondaryCalendar(
   accessToken: string,
   calendarName: string,
-  events: KconCalendarEvent[]
-): Promise<string | null> {
+  events: KconCalendarEvent[],
+  knownCalendarId?: string | null
+): Promise<{ kconCalendarId: string | null; pushedCount: number; error: string | null }> {
   try {
-    const listRes = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (!listRes.ok) return null;
-    const listJson = (await listRes.json()) as {
-      items?: Array<{ id?: string; summary?: string }>;
-    };
-    let kconCalId =
-      listJson.items?.find((c) => c.summary === calendarName && c.id)?.id || null;
+    let kconCalId = knownCalendarId || null;
+
+    if (!kconCalId) {
+      const listRes = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!listRes.ok) {
+        return {
+          kconCalendarId: null,
+          pushedCount: 0,
+          error: await readGoogleCalError(listRes, `HTTP ${listRes.status} khi đọc danh sách lịch`),
+        };
+      }
+      const listJson = (await listRes.json()) as {
+        items?: Array<{ id?: string; summary?: string }>;
+      };
+      kconCalId = listJson.items?.find((c) => c.summary === calendarName && c.id)?.id || null;
+    }
 
     if (!kconCalId) {
       const createRes = await fetch('https://www.googleapis.com/calendar/v3/calendars', {
@@ -191,16 +233,43 @@ export async function syncKconSecondaryCalendar(
           timeZone: 'Asia/Ho_Chi_Minh',
         }),
       });
-      if (createRes.ok) {
-        const created = (await createRes.json()) as { id?: string };
-        kconCalId = created.id || null;
+      if (!createRes.ok) {
+        return {
+          kconCalendarId: null,
+          pushedCount: 0,
+          error: await readGoogleCalError(createRes, `HTTP ${createRes.status} khi tạo lịch phụ`),
+        };
+      }
+      const created = (await createRes.json()) as { id?: string };
+      kconCalId = created.id || null;
+    }
+
+    if (!kconCalId) {
+      return { kconCalendarId: null, pushedCount: 0, error: 'Không tạo được lịch phụ trên Google.' };
+    }
+
+    const existingKeys = new Set<string>();
+    const existingRes = await fetch(
+      `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(kconCalId)}/events?maxResults=100`,
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    );
+    if (existingRes.ok) {
+      const existingJson = (await existingRes.json()) as { items?: GoogleCalendarApiEvent[] };
+      for (const item of existingJson.items || []) {
+        const kId = item.extendedProperties?.private?.kconEventId;
+        if (kId) existingKeys.add(kId);
+        if (item.summary && item.start?.dateTime) {
+          existingKeys.add(`${item.summary}|${item.start.dateTime.slice(0, 16)}`);
+        }
       }
     }
 
-    if (!kconCalId) return null;
+    let pushedCount = 0;
+    for (const ev of events.slice(0, 12)) {
+      const dedupeKey = `${ev.summary}|${ev.startAt.slice(0, 16)}`;
+      if (existingKeys.has(ev.id) || existingKeys.has(dedupeKey)) continue;
 
-    for (const ev of events.slice(0, 6)) {
-      await fetch(
+      const postRes = await fetch(
         `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(kconCalId)}/events`,
         {
           method: 'POST',
@@ -214,22 +283,51 @@ export async function syncKconSecondaryCalendar(
             description: `${ev.reminderText} · Đồng bộ tự động bởi KCON UEH`,
             start: { dateTime: ev.startAt, timeZone: 'Asia/Ho_Chi_Minh' },
             end: { dateTime: ev.endAt, timeZone: 'Asia/Ho_Chi_Minh' },
+            extendedProperties: {
+              private: {
+                kconEventId: ev.id,
+                kconActivityId: ev.activityId,
+              },
+            },
           }),
         }
-      ).catch(() => undefined);
+      );
+      if (postRes.ok) {
+        pushedCount += 1;
+        existingKeys.add(ev.id);
+        existingKeys.add(dedupeKey);
+      }
     }
 
-    return kconCalId;
-  } catch {
-    return null;
+    return { kconCalendarId: kconCalId, pushedCount, error: null };
+  } catch (err) {
+    return {
+      kconCalendarId: knownCalendarId || null,
+      pushedCount: 0,
+      error: err instanceof Error ? err.message : 'Lỗi đồng bộ lịch phụ Google Calendar.',
+    };
   }
 }
 
-export async function signInWithUehGoogleCalendar(clientId: string): Promise<{
+export async function signInWithUehGoogleCalendar(
+  clientId: string,
+  calendarName = 'KCON - Cơ hội KQM',
+  kconEvents: KconCalendarEvent[] = []
+): Promise<{
   accessToken: string;
   personalEvents: PersonalEvent[];
+  kconCalendarId: string | null;
+  pushedCount: number;
+  calendarError: string | null;
 }> {
   const accessToken = await requestGoogleOAuthToken(clientId);
-  const personalEvents = await fetchGooglePrimaryEvents(accessToken).catch(() => []);
-  return { accessToken, personalEvents };
+  const primaryRes = await fetchGooglePrimaryEvents(accessToken);
+  const secondaryRes = await syncKconSecondaryCalendar(accessToken, calendarName, kconEvents);
+  return {
+    accessToken,
+    personalEvents: primaryRes.events ?? [],
+    kconCalendarId: secondaryRes.kconCalendarId,
+    pushedCount: secondaryRes.pushedCount,
+    calendarError: primaryRes.error || secondaryRes.error,
+  };
 }

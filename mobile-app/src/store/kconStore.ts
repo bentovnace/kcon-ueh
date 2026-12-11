@@ -81,6 +81,7 @@ export interface KconStoreState {
   loginWithOAuth: (payload: {
     accessToken: string;
     personalEvents: PersonalEvent[];
+    calendarError?: string | null;
   }) => Promise<void>;
   logout: () => Promise<void>;
   commitActivity: (id: string) => Promise<void>;
@@ -301,29 +302,49 @@ export const useKconStore = create<KconStoreState>((set, get) => ({
     });
   },
 
-  loginWithOAuth: async ({ accessToken, personalEvents }) => {
+  loginWithOAuth: async ({ accessToken, personalEvents, calendarError }) => {
     const res = await kconApi.loginUeh({
       accessToken,
       calendarConnected: true,
+      lastError: calendarError ?? null,
       personalEvents,
     });
     const nextCalendarEvents = res.kconCalendarEvents ?? get().kconCalendarEvents;
+    const secondary = await syncKconSecondaryCalendarWeb(
+      accessToken,
+      res.auth.kconCalendarName || GCAL_CALENDAR_NAME,
+      nextCalendarEvents,
+    );
+    const errMsg = calendarError || secondary.error;
+    if (secondary.kconCalendarId || errMsg) {
+      await kconApi
+        .syncCalendar({
+          mode: 'google',
+          connected: true,
+          accessToken,
+          kconCalendarId: secondary.kconCalendarId,
+          lastError: errMsg,
+        })
+        .catch(() => undefined);
+    }
     set((prev) => ({
-      auth: res.auth,
+      auth: {
+        ...res.auth,
+        kconCalendarId: secondary.kconCalendarId ?? res.auth.kconCalendarId,
+        lastError: errMsg,
+        syncStatusText: errMsg ? 'Lỗi đồng bộ Google Calendar' : 'Đã kết nối',
+      },
       personalEvents: res.personalEvents ?? prev.personalEvents,
       activities: res.activities ?? prev.activities,
       kconCalendarEvents: res.kconCalendarEvents ?? prev.kconCalendarEvents,
       ui: {
         ...prev.ui,
         backendOnline: true,
-        toastMessage: `Đã đăng nhập ${res.auth.userName} & đồng bộ Google Calendar (${personalEvents.length} sự kiện)`,
+        toastMessage: errMsg
+          ? `⚠ ${errMsg}`
+          : `Đã kết nối (${personalEvents.length} sự kiện · +${secondary.pushedCount} lịch phụ)`,
       },
     }));
-    void syncKconSecondaryCalendarWeb(
-      accessToken,
-      res.auth.kconCalendarName || GCAL_CALENDAR_NAME,
-      nextCalendarEvents,
-    );
   },
 
   loginWithUeh: async (email, userName) => {
@@ -654,7 +675,8 @@ export const useKconStore = create<KconStoreState>((set, get) => ({
     }));
 
     try {
-      const res = await kconApi.syncCalendar({ mode: 'ueh', connected: true });
+      const res = await kconApi.syncCalendar({ connected: true });
+      const errMsg = res.auth.lastError;
       set((prev) => ({
         auth: res.auth,
         personalEvents: res.personalEvents,
@@ -663,7 +685,13 @@ export const useKconStore = create<KconStoreState>((set, get) => ({
         ui: {
           ...prev.ui,
           backendOnline: true,
-          toastMessage: `Đã đồng bộ "${GCAL_CALENDAR_NAME}"`,
+          toastMessage: errMsg
+            ? `⚠ ${errMsg}`
+            : `Đã đồng bộ (${res.syncedPrimaryCount ?? res.personalEvents.length} sự kiện${
+                typeof res.pushedCount === 'number' && res.pushedCount > 0
+                  ? ` · +${res.pushedCount} lịch phụ`
+                  : ''
+              })`,
         },
       }));
     } catch {
@@ -681,11 +709,11 @@ export const useKconStore = create<KconStoreState>((set, get) => ({
             syncing: false,
             connected: true,
             lastSyncAt: REFERENCE_NOW_ISO,
-            syncStatusText: `Đã đồng bộ Google Calendar ("${GCAL_CALENDAR_NAME}")`,
+            syncStatusText: 'Đã kết nối',
           },
           ui: {
             ...prev.ui,
-            toastMessage: `Đã đồng bộ "${GCAL_CALENDAR_NAME}"`,
+            toastMessage: 'Đã đồng bộ',
           },
         };
       });

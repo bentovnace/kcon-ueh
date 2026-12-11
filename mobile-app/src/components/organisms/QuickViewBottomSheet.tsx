@@ -90,8 +90,8 @@ export function QuickViewBottomSheet() {
                   {
                     backgroundColor: active
                       ? tokens.textPrimary
-                      : tokens.surfaceGlass,
-                    borderColor: active ? tokens.textPrimary : tokens.borderGlass,
+                      : tokens.surfaceSubtle,
+                    borderColor: active ? tokens.textPrimary : tokens.line,
                   },
                 ]}
               >
@@ -137,8 +137,8 @@ export function QuickViewBottomSheet() {
           style={[
             styles.benefitGlass,
             {
-              backgroundColor: tokens.surfaceGlass,
-              borderColor: tokens.borderGlass,
+              backgroundColor: tokens.surfaceSubtle,
+              borderColor: tokens.line,
             },
           ]}
         >
@@ -172,8 +172,8 @@ export function QuickViewBottomSheet() {
             style={[
               styles.skipCircle,
               {
-                backgroundColor: tokens.surfaceGlass,
-                borderColor: tokens.borderGlass,
+                backgroundColor: tokens.surfaceSubtle,
+                borderColor: tokens.line,
               },
             ]}
           >
@@ -258,8 +258,8 @@ export function QuickViewBottomSheet() {
                       ? tokens.isDark
                         ? '#ffffff'
                         : '#17181c'
-                      : tokens.surfaceGlass,
-                    borderColor: active ? 'transparent' : tokens.borderGlass,
+                      : tokens.surfaceSubtle,
+                    borderColor: active ? 'transparent' : tokens.line,
                   },
                 ]}
               >
@@ -406,8 +406,8 @@ export function QuickViewBottomSheet() {
               style={[
                 styles.drlTile,
                 {
-                  backgroundColor: tokens.surfaceGlass,
-                  borderColor: tokens.borderGlass,
+                  backgroundColor: tokens.surfaceSubtle,
+                  borderColor: tokens.line,
                 },
               ]}
             >
@@ -561,8 +561,8 @@ export function QuickViewBottomSheet() {
           style={[
             styles.sheet,
             {
-              backgroundColor: tokens.surfaceGlassStrong,
-              borderColor: tokens.borderGlass,
+              backgroundColor: '#ffffff',
+              borderColor: tokens.line,
             },
           ]}
         >
@@ -587,8 +587,8 @@ export function QuickViewBottomSheet() {
               style={[
                 styles.closeX,
                 {
-                  backgroundColor: tokens.surfaceGlass,
-                  borderColor: tokens.borderGlass,
+                  backgroundColor: tokens.surfaceSubtle,
+                  borderColor: tokens.line,
                 },
               ]}
             >
@@ -612,8 +612,8 @@ export function QuickViewBottomSheet() {
               style={[
                 styles.sheetTabs,
                 {
-                  backgroundColor: tokens.surfaceGlass,
-                  borderColor: tokens.borderGlass,
+                  backgroundColor: tokens.surfaceSubtle,
+                  borderColor: tokens.line,
                 },
               ]}
             >

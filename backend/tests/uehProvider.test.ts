@@ -13,6 +13,7 @@ import {
   type UehProvider,
   type UehProviderStatus,
 } from '../src/providers/ueh/index.js';
+import { runLiveGoogleCalendarSync } from '../src/services/googleCalendarSync.js';
 import { AppError } from '../src/services/validation.js';
 import type { KconStateSnapshot } from '../src/types/kcon.js';
 
@@ -382,5 +383,105 @@ test('UEH endpoints, .ics timetable import conflict recomputation + SQLite persi
     assert.equal(state2.activities.find((a) => a.id === 'ev0')?.hasConflict, true);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('runLiveGoogleCalendarSync syncs primary events, deduplicates secondary writes, and reports 403 disabled API', async () => {
+  const originalFetch = globalThis.fetch;
+  let postedCount = 0;
+
+  try {
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const u = String(input);
+      if (u.includes('/calendars/primary/events')) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'primary-1',
+                summary: 'Họp CLB Tiếng Anh',
+                start: { dateTime: '2026-12-12T14:00:00+07:00' },
+                end: { dateTime: '2026-12-12T16:00:00+07:00' },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (u.includes('/users/me/calendarList')) {
+        return new Response(
+          JSON.stringify({ items: [{ id: 'cal-kcon-123', summary: 'KCON - Cơ hội KQM' }] }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (u.includes('/calendars/cal-kcon-123/events') && (!init?.method || init.method === 'GET')) {
+        return new Response(
+          JSON.stringify({
+            items: [{ extendedProperties: { private: { kconEventId: 'kcal-existing' } } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (u.includes('/calendars/cal-kcon-123/events') && init?.method === 'POST') {
+        postedCount += 1;
+        return new Response(JSON.stringify({ id: `created-${postedCount}` }), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch;
+
+    const okRes = await runLiveGoogleCalendarSync({
+      accessToken: 'test-token',
+      calendarName: 'KCON - Cơ hội KQM',
+      kconEvents: [
+        {
+          id: 'kcal-existing',
+          activityId: 'ev0',
+          kind: 'event',
+          summary: 'Đã tồn tại',
+          startAt: '2026-12-12T08:30:00+07:00',
+          endAt: '2026-12-12T11:30:00+07:00',
+          location: 'B1.302',
+          reminderText: 'Nhắc 1d',
+          source: 'google',
+        },
+        {
+          id: 'kcal-new',
+          activityId: 'ev1',
+          kind: 'reg_open',
+          summary: 'Mới cần ghi',
+          startAt: '2026-12-13T08:00:00+07:00',
+          endAt: '2026-12-13T08:15:00+07:00',
+          location: 'Online',
+          reminderText: 'Nhắc 1d',
+          source: 'google',
+        },
+      ],
+    });
+
+    assert.equal(okRes.error, null);
+    assert.equal(okRes.kconCalendarId, 'cal-kcon-123');
+    assert.equal(okRes.personalEvents?.length, 1);
+    assert.equal(okRes.personalEvents?.[0].title, 'Họp CLB Tiếng Anh');
+    assert.equal(okRes.pushedCount, 1);
+    assert.equal(postedCount, 1);
+
+    // 403 Google Calendar API disabled check
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          error: { message: 'Google Calendar API has not been used in project 199858851726 before or it is disabled.' },
+        }),
+        { status: 403, headers: { 'Content-Type': 'application/json' } },
+      )) as typeof fetch;
+
+    const errRes = await runLiveGoogleCalendarSync({
+      accessToken: 'test-token',
+      calendarName: 'KCON - Cơ hội KQM',
+      kconEvents: [],
+    });
+    assert.equal(errRes.personalEvents, null);
+    assert.match(errRes.error || '', /Google Calendar API chưa được bật/);
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

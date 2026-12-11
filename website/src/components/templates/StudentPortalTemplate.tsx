@@ -7,7 +7,6 @@ import type {
   KconActivity,
   KconCalendarEvent,
   PersonalEvent,
-  UehProviderStatus,
 } from '../../types/kcon';
 import { Button, Icon, StatusDot } from '../atoms';
 import { MascotAssistantCard } from '../molecules';
@@ -25,8 +24,6 @@ export interface StudentPortalTemplateProps {
   gcalDrawerOpen: boolean;
   gcalPreviewOpen: boolean;
   auth: AuthState;
-  uehProviderStatus: UehProviderStatus;
-  clientId: string;
   drlGroups: DrlGroup[];
   totalDrlScore: number;
   personalEvents: PersonalEvent[];
@@ -41,13 +38,11 @@ export interface StudentPortalTemplateProps {
   statusCounts: Record<ActivityUserStatus, number>;
   referenceNow: Date;
   onSubNav: (sub: StudentSubNav) => void;
-  onChangeClientId: (val: string) => void;
   onToggleGcalPreview: () => void;
   onConnectGcal: () => void;
   onSyncGcalNow: () => void;
   onDisconnectGcal: () => void;
   onDeleteCalEvent: (calEventId: string) => void;
-  onImportIcs: (icsText: string) => void;
   onShiftWeek: (delta: number) => void;
   onOpenQuickView: (activityId: string) => void;
   onChangeTopic: (topic: string) => void;
@@ -78,8 +73,6 @@ export const StudentPortalTemplate: React.FC<StudentPortalTemplateProps> = ({
   gcalDrawerOpen,
   gcalPreviewOpen,
   auth,
-  uehProviderStatus,
-  clientId,
   drlGroups,
   totalDrlScore,
   personalEvents,
@@ -94,13 +87,11 @@ export const StudentPortalTemplate: React.FC<StudentPortalTemplateProps> = ({
   statusCounts,
   referenceNow,
   onSubNav,
-  onChangeClientId,
   onToggleGcalPreview,
   onConnectGcal,
   onSyncGcalNow,
   onDisconnectGcal,
   onDeleteCalEvent,
-  onImportIcs,
   onShiftWeek,
   onOpenQuickView,
   onChangeTopic,
@@ -205,9 +196,7 @@ export const StudentPortalTemplate: React.FC<StudentPortalTemplateProps> = ({
                 }}
               >
                 <StatusDot color="currentColor" />
-                {isGoogleLive
-                  ? 'Google Calendar đã kết nối'
-                  : `Google Calendar · ${kconCalendarEvents.length} sự kiện KCON`}
+                {isGoogleLive ? 'Đã kết nối' : 'Chưa kết nối'}
               </span>
             </div>
           </div>
@@ -216,17 +205,13 @@ export const StudentPortalTemplate: React.FC<StudentPortalTemplateProps> = ({
             open={gcalDrawerOpen}
             previewOpen={gcalPreviewOpen}
             auth={auth}
-            uehProviderStatus={uehProviderStatus}
             calendarEvents={kconCalendarEvents}
-            clientId={clientId}
-            onChangeClientId={onChangeClientId}
             onCloseDrawer={() => onSubNav('gcal')}
             onTogglePreview={onToggleGcalPreview}
             onConnect={onConnectGcal}
             onSyncNow={onSyncGcalNow}
             onDisconnect={onDisconnectGcal}
             onDeleteCalEvent={onDeleteCalEvent}
-            onImportIcs={onImportIcs}
           />
 
           <WeekTimelineGrid

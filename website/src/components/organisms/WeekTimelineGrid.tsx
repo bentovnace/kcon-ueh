@@ -108,14 +108,9 @@ export const WeekTimelineGrid: React.FC<WeekTimelineGridProps> = ({
         <div>
           <h3>
             <Icon name="calendar" size={16} />
-            {mode === 'admin' ? 'Lịch phát hành KQM trên trục ngày' : 'Lịch Tuần KCON'} (
+            {mode === 'admin' ? 'Lịch phát hành KQM' : 'Lịch tuần'} (
             {weekRange.days[0].fullDate} – {weekRange.days[6].fullDate})
           </h3>
-          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-            {mode === 'admin'
-              ? 'Theo dõi lịch Mở đơn & Diễn ra theo từng Ban trực thuộc KQM để tránh trùng sự kiện'
-              : 'Hiển thị song song lịch học cá nhân & các mốc Mở đơn / Diễn ra của KQM'}
-          </span>
         </div>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <Button onClick={() => onShiftWeek(-1)}>‹ Tuần trước</Button>

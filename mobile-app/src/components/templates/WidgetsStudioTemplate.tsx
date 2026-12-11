@@ -1,46 +1,54 @@
 import React, { useEffect } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Bell } from 'lucide-react-native';
+import { Bell, LayoutGrid, Plus } from 'lucide-react-native';
+import { requestPinWidget } from 'react-native-android-widget';
 import { PRIMITIVES, THEMES } from '../../theme/tokens';
-import { MascotId } from '../../types/kcon';
 import { useKconStore } from '../../store/kconStore';
-import { GlassCard, MascotAssetName, PillButton } from '../atoms';
-import { MascotChip, NotificationActionCard } from '../molecules';
-import {
-  AutoSlidingWidgetPreview,
-  CompactWidgetsPanel,
-} from '../organisms';
+import { GlassCard, MascotAssetName, MascotImage, PillButton } from '../atoms';
+import { NotificationActionCard } from '../molecules';
 import { requestKconAndroidWidgetUpdates } from '../../widgets/androidWidgetTaskHandler';
-import {
-  dispatchAllKconScenarioNotifications,
-  dispatchKconLocalNotification,
-} from '../../widgets/notificationCategories';
 
-const MASCOT_GALLERY: { id: MascotId; name: string; asset: MascotAssetName }[] = [
-  { id: 'auto', name: 'Đa sắc', asset: 'dino-orange-trophy' },
-  { id: 'orange', name: 'Cam Cúp', asset: 'dino-orange-trophy' },
-  { id: 'lavender', name: 'Tím Lịch', asset: 'dino-lavender-study' },
-  { id: 'teal', name: 'Ngọc Chào', asset: 'dino-teal-wave' },
-  { id: 'yellow', name: 'Vàng Loa', asset: 'dino-yellow-alert' },
-  { id: 'urgent', name: 'Xanh Gấp', asset: 'dino-urgent' },
-  { id: 'celebrate', name: 'Xanh Kính', asset: 'dino-celebrate' },
-  { id: 'flex', name: 'Xanh Flex', asset: 'dino-flex' },
-  { id: 'fomo', name: 'Biển FOMO', asset: 'dino-fomo' },
+type AndroidWidgetName = 'KconCarousel4x2' | 'KconPill4x1' | 'KconMini2x2';
+
+const HOME_WIDGET_OPTIONS: Array<{
+  widgetName: AndroidWidgetName;
+  title: string;
+  sizeLabel: string;
+  subtitle: string;
+  mascot: MascotAssetName;
+}> = [
+  {
+    widgetName: 'KconCarousel4x2',
+    title: 'KCON Cơ hội & Lịch',
+    sizeLabel: '4×2',
+    subtitle: 'Hiển thị lịch tuần, kèo sắp đóng đơn và tiến độ ĐRL ngoài màn hình chính.',
+    mascot: 'dino-orange-trophy',
+  },
+  {
+    widgetName: 'KconPill4x1',
+    title: 'KCON Sắp đóng đơn',
+    sizeLabel: '4×1',
+    subtitle: 'Thanh nhắc gọn sự kiện sắp hết hạn đăng ký.',
+    mascot: 'dino-yellow-alert',
+  },
+  {
+    widgetName: 'KconMini2x2',
+    title: 'KCON Đếm ngược Mini',
+    sizeLabel: '2×2',
+    subtitle: 'Thẻ vuông gọn xem nhanh hạn chót & điểm ĐRL còn thiếu.',
+    mascot: 'dino-celebrate',
+  },
 ];
 
 export function WidgetsStudioTemplate() {
   const themeId = useKconStore((s) => s.ui.theme);
-  const activeMascot = useKconStore((s) => s.ui.activeMascot);
   const notifications = useKconStore((s) => s.notifications);
   const activeNotifId = useKconStore((s) => s.ui.activeNotifId);
   const toastMessage = useKconStore((s) => s.ui.toastMessage);
 
-  const setActiveMascot = useKconStore((s) => s.setActiveMascot);
   const setActiveNotifId = useKconStore((s) => s.setActiveNotifId);
   const handleNotifAction = useKconStore((s) => s.handleNotifAction);
-  const openSheet = useKconStore((s) => s.openSheet);
   const showToast = useKconStore((s) => s.showToast);
   const clearToast = useKconStore((s) => s.clearToast);
   const tokens = THEMES[themeId];
@@ -54,135 +62,133 @@ export function WidgetsStudioTemplate() {
   const activeNotif =
     notifications.find((n) => n.id === activeNotifId) || notifications[0];
 
+  const handleAddWidget = async (widgetName: AndroidWidgetName, title: string) => {
+    if (Platform.OS !== 'android') {
+      showToast('Chức năng Thêm Widget hoạt động trên điện thoại Android');
+      return;
+    }
+    try {
+      await requestKconAndroidWidgetUpdates();
+      const accepted = await requestPinWidget({ widgetName });
+      if (accepted) {
+        showToast(`Chọn "Thêm" để ghim ${title} ra màn hình chính`);
+      } else {
+        showToast('Giữ màn hình chính → Widget → chọn KCON để thêm');
+      }
+    } catch {
+      showToast('Giữ màn hình chính → Widget → chọn KCON để thêm');
+    }
+  };
+
   return (
-    <LinearGradient
-      colors={[
-        tokens.wallpaperGrad[0],
-        tokens.wallpaperGrad[1],
-        tokens.wallpaperGrad[2],
-      ]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.root}
-    >
+    <View style={[styles.root, { backgroundColor: tokens.surfaceCanvas }]}>
       <SafeAreaView edges={['top']} style={styles.safe}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* 1. 8 Mascot Gallery & Selector */}
-          <GlassCard style={styles.sectionCard}>
-            <View style={styles.sectionHead}>
-              <Text style={[styles.sectionTitle, { color: tokens.textPrimary }]}>
-                Bộ 8 Mascot Rồng Đa Sắc KCON
-              </Text>
-              <Text style={[styles.sectionSub, { color: tokens.textSecondary }]}>
-                Mỗi Widget phối 1 màu Rồng riêng — chạm để đồng bộ cả bộ
-              </Text>
-            </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipRow}
-            >
-              {MASCOT_GALLERY.map((m) => (
-                <MascotChip
-                  key={m.id}
-                  id={m.id}
-                  name={m.name}
-                  assetName={m.asset}
-                  active={activeMascot === m.id}
-                  onPress={() => setActiveMascot(m.id)}
-                />
-              ))}
-            </ScrollView>
-          </GlassCard>
-
-          {/* 2. Interactive Push Notification Center (Separated from Widgets per R4) */}
+          {/* 1. Thông báo */}
           <GlassCard style={styles.sectionCard}>
             <View style={styles.notifHeader}>
-              <Bell size={15} color={tokens.brand} />
+              <Bell size={16} color={tokens.brand} />
               <Text style={[styles.sectionTitle, { color: tokens.textPrimary }]}>
-                Trung tâm Push Notification (tách khỏi Widget)
+                Thông báo
               </Text>
             </View>
-            <Text style={[styles.sectionSub, { color: tokens.textSecondary }]}>
-              Thao tác trực tiếp trên nút thông báo để đồng bộ trạng thái &amp; lịch:
-            </Text>
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipRow}
-            >
-              {notifications.map((n) => (
-                <PillButton
-                  key={n.id}
-                  label={n.tabLabel}
-                  compact
-                  variant={n.id === activeNotif?.id ? 'primary' : 'default'}
-                  onPress={() => setActiveNotifId(n.id)}
-                />
-              ))}
-            </ScrollView>
+            {notifications.length > 0 ? (
+              <>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.chipRow}
+                >
+                  {notifications.map((n) => (
+                    <PillButton
+                      key={n.id}
+                      label={n.tabLabel}
+                      compact
+                      variant={n.id === activeNotif?.id ? 'primary' : 'default'}
+                      onPress={() => setActiveNotifId(n.id)}
+                    />
+                  ))}
+                </ScrollView>
 
-            {activeNotif ? (
-              <NotificationActionCard
-                notification={activeNotif}
-                onAction={(choice) => void handleNotifAction(activeNotif.id, choice)}
-              />
-            ) : null}
-
-            <View style={styles.nativeActionRow}>
-              <PillButton
-                label="Bắn Notify này (Android)"
-                compact
-                variant="primary"
-                onPress={() => {
-                  if (!activeNotif) return;
-                  void dispatchKconLocalNotification(activeNotif, 1).then((id) => {
-                    if (id) showToast('Đã lên lịch thông báo sau 1 giây — kiểm tra thanh Notify!');
-                  });
-                }}
-              />
-              <PillButton
-                label="Test 4 kịch bản Notify"
-                compact
-                variant="default"
-                onPress={() => {
-                  void dispatchAllKconScenarioNotifications(notifications).then((ids) => {
-                    if (ids.length > 0) {
-                      showToast(`Đã lên lịch ${ids.length} kịch bản Notify cách nhau 3 giây!`);
-                    }
-                  });
-                }}
-              />
-            </View>
+                {activeNotif ? (
+                  <NotificationActionCard
+                    notification={activeNotif}
+                    onAction={(choice) => void handleNotifAction(activeNotif.id, choice)}
+                  />
+                ) : null}
+              </>
+            ) : (
+              <Text style={[styles.sectionSub, { color: tokens.textSecondary }]}>
+                Chưa có thông báo mới.
+              </Text>
+            )}
           </GlassCard>
 
-          {/* 3. Hero 4x2 Auto-Sliding Widget Carousel */}
-          <AutoSlidingWidgetPreview />
+          {/* 2. Thêm Widget ra màn hình chính */}
+          <GlassCard style={styles.sectionCard}>
+            <View style={styles.sectionHead}>
+              <View style={styles.notifHeader}>
+                <LayoutGrid size={16} color={tokens.brand} />
+                <Text style={[styles.sectionTitle, { color: tokens.textPrimary }]}>
+                  Widget màn hình chính
+                </Text>
+              </View>
+              <Text style={[styles.sectionSub, { color: tokens.textSecondary }]}>
+                Thêm Widget để xem nhanh lịch &amp; cơ hội KCON ngay trên màn hình điện thoại
+              </Text>
+            </View>
 
-          {/* 4. Compact 4x1 & 2x2 Pair */}
-          <CompactWidgetsPanel />
-
-          {/* 5. Quick-View Sheet & Widget Refresh Triggers */}
-          <View style={styles.nativeActionRow}>
-            <PillButton
-              label="Mở Quick-View Theo Tab"
-              variant="primary"
-              onPress={() => openSheet('detail')}
-            />
-            <PillButton
-              label="Làm mới Widget Android"
-              variant="default"
-              onPress={() => {
-                void requestKconAndroidWidgetUpdates().then(() => {
-                  showToast('Đã đồng bộ Widget màn hình chính');
-                });
-              }}
-            />
-          </View>
+            <View style={styles.widgetList}>
+              {HOME_WIDGET_OPTIONS.map((w) => (
+                <View
+                  key={w.widgetName}
+                  style={[
+                    styles.widgetRow,
+                    {
+                      backgroundColor: tokens.surfaceSubtle,
+                      borderColor: tokens.line,
+                    },
+                  ]}
+                >
+                  <View style={styles.widgetThumb}>
+                    <MascotImage name={w.mascot} size={42} />
+                  </View>
+                  <View style={styles.widgetCopy}>
+                    <View style={styles.widgetTitleRow}>
+                      <Text
+                        numberOfLines={1}
+                        style={[styles.widgetTitle, { color: tokens.textPrimary }]}
+                      >
+                        {w.title}
+                      </Text>
+                      <View style={[styles.sizeTag, { backgroundColor: tokens.brandSoft }]}>
+                        <Text style={[styles.sizeTagText, { color: tokens.brand }]}>
+                          {w.sizeLabel}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text
+                      numberOfLines={2}
+                      style={[styles.widgetSub, { color: tokens.textSecondary }]}
+                    >
+                      {w.subtitle}
+                    </Text>
+                  </View>
+                  <PillButton
+                    label="Thêm Widget"
+                    compact
+                    variant="primary"
+                    icon={<Plus size={12} color="#ffffff" />}
+                    onPress={() => void handleAddWidget(w.widgetName, w.title)}
+                  />
+                </View>
+              ))}
+            </View>
+          </GlassCard>
         </ScrollView>
       </SafeAreaView>
 
@@ -191,7 +197,7 @@ export function WidgetsStudioTemplate() {
           <Text style={styles.toastText}>{toastMessage}</Text>
         </View>
       ) : null}
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -204,7 +210,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 14,
-    paddingTop: 8,
+    paddingTop: 10,
     paddingBottom: 96,
     gap: 12,
     maxWidth: 480,
@@ -212,10 +218,10 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   sectionCard: {
-    gap: 9,
+    gap: 10,
   },
   sectionHead: {
-    gap: 2,
+    gap: 4,
   },
   notifHeader: {
     flexDirection: 'row',
@@ -224,19 +230,63 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontFamily: PRIMITIVES.fonts.viBold,
-    fontSize: 13.5,
+    fontSize: 14,
   },
   sectionSub: {
     fontFamily: PRIMITIVES.fonts.viRegular,
-    fontSize: 11.5,
+    fontSize: 12,
+    lineHeight: 17,
   },
   chipRow: {
     gap: 6,
   },
-  nativeActionRow: {
+  widgetList: {
+    gap: 9,
+  },
+  widgetRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+    alignItems: 'center',
+    gap: 10,
+    padding: 11,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  widgetThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  widgetCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  widgetTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  widgetTitle: {
+    fontFamily: PRIMITIVES.fonts.viBold,
+    fontSize: 13,
+    flexShrink: 1,
+  },
+  sizeTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+  },
+  sizeTagText: {
+    fontFamily: PRIMITIVES.fonts.numBold,
+    fontSize: 10,
+  },
+  widgetSub: {
+    fontFamily: PRIMITIVES.fonts.viRegular,
+    fontSize: 11,
+    lineHeight: 15,
   },
   toast: {
     position: 'absolute',

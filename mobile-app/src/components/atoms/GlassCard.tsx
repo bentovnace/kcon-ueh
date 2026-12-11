@@ -15,34 +15,35 @@ export function GlassCard({
   children,
   style,
   padding = 14,
-  borderRadius = 24,
-  strong = false,
+  borderRadius = 22,
 }: GlassCardProps) {
   const themeId = useKconStore((s) => s.ui.theme);
   const tokens = THEMES[themeId];
 
-  const webGlassStyle: ViewStyle | Record<string, unknown> =
+  const shadowStyle: ViewStyle | Record<string, unknown> =
     Platform.OS === 'web'
       ? {
-          backdropFilter: 'blur(22px) saturate(185%)',
-          WebkitBackdropFilter: 'blur(22px) saturate(185%)',
-          boxShadow: tokens.isDark
-            ? '0 10px 26px -12px rgba(0, 0, 0, 0.45)'
-            : '0 8px 24px -12px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.85)',
+          boxShadow: '0 4px 18px -4px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04)',
         }
-      : {};
+      : {
+          shadowColor: '#0f172a',
+          shadowOpacity: 0.05,
+          shadowRadius: 10,
+          shadowOffset: { width: 0, height: 3 },
+          elevation: 2,
+        };
 
   return (
     <View
       style={[
         styles.base,
         {
-          backgroundColor: strong ? tokens.surfaceGlassStrong : tokens.surfaceGlass,
-          borderColor: tokens.borderGlass,
+          backgroundColor: tokens.surfaceCard,
+          borderColor: tokens.line,
           borderRadius,
           padding,
         },
-        webGlassStyle as ViewStyle,
+        shadowStyle as ViewStyle,
         style,
       ]}
     >

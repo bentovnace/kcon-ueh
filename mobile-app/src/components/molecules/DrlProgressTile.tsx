@@ -22,12 +22,8 @@ export function DrlProgressTile({ group, onStep, onCap }: DrlProgressTileProps) 
       style={[
         styles.tile,
         {
-          backgroundColor: tokens.isDark
-            ? 'rgba(255,255,255,0.06)'
-            : 'rgba(255,255,255,0.62)',
-          borderColor: tokens.isDark
-            ? 'rgba(255,255,255,0.12)'
-            : 'rgba(255,255,255,0.85)',
+          backgroundColor: tokens.surfaceSubtle,
+          borderColor: tokens.line,
         },
       ]}
     >
@@ -71,31 +67,13 @@ export function DrlProgressTile({ group, onStep, onCap }: DrlProgressTileProps) 
 
       <View style={styles.stepRow}>
         <Pressable
-          onPress={() => onStep(-1)}
-          style={[
-            styles.stepBtn,
-            { backgroundColor: tokens.surfaceCard, borderColor: tokens.line },
-          ]}
-        >
-          <Text style={[styles.stepTxt, { color: tokens.textPrimary }]}>−1</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => onStep(1)}
-          style={[
-            styles.stepBtn,
-            { backgroundColor: tokens.surfaceCard, borderColor: tokens.line },
-          ]}
-        >
-          <Text style={[styles.stepTxt, { color: tokens.textPrimary }]}>+1</Text>
-        </Pressable>
-        <Pressable
           onPress={onCap}
           style={[
             styles.stepBtn,
             { backgroundColor: tokens.surfaceCard, borderColor: tokens.line },
           ]}
         >
-          <Text style={[styles.stepTxt, { color: tokens.brand }]}>Đạt trần</Text>
+          <Text style={[styles.stepTxt, { color: tokens.brand }]}>Đạt</Text>
         </Pressable>
       </View>
     </View>

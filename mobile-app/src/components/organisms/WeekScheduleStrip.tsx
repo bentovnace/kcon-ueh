@@ -35,15 +35,9 @@ export function WeekScheduleStrip() {
         <View style={styles.titleWrap}>
           <Calendar size={14} color={tokens.textPrimary} />
           <Text style={[styles.title, { color: tokens.textPrimary }]}>
-            Lịch tuần Google Calendar &amp; KCON
+            Lịch tuần
           </Text>
         </View>
-        <Text style={[styles.legend, { color: tokens.textSecondary }]}>
-          Học ·{' '}
-          <Text style={{ color: tokens.drlCompleted, fontFamily: PRIMITIVES.fonts.viSemiBold }}>
-            KCON
-          </Text>
-        </Text>
       </View>
 
       <View style={styles.strip}>
@@ -67,12 +61,8 @@ export function WeekScheduleStrip() {
             style={[
               styles.slot,
               {
-                backgroundColor: tokens.isDark
-                  ? 'rgba(255,255,255,0.06)'
-                  : 'rgba(255,255,255,0.58)',
-                borderColor: tokens.isDark
-                  ? 'rgba(255,255,255,0.1)'
-                  : 'rgba(255,255,255,0.8)',
+                backgroundColor: tokens.surfaceSubtle,
+                borderColor: tokens.line,
               },
             ]}
           >
@@ -114,12 +104,10 @@ export function WeekScheduleStrip() {
               {
                 backgroundColor: k.hasConflict
                   ? tokens.scheduleConflictSoft
-                  : tokens.isDark
-                    ? 'rgba(242, 108, 56, 0.14)'
-                    : 'rgba(255, 240, 232, 0.82)',
+                  : tokens.brandSoft,
                 borderColor: k.hasConflict
-                  ? 'rgba(229, 147, 10, 0.45)'
-                  : 'rgba(242, 108, 56, 0.35)',
+                  ? 'rgba(229, 147, 10, 0.35)'
+                  : 'rgba(242, 108, 56, 0.25)',
               },
             ]}
           >

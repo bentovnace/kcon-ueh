@@ -60,7 +60,11 @@ export default function LoginScreen() {
         await refreshFromBackend();
         const auth = useKconStore.getState().auth;
         if (auth.isSignedIn) {
-          showToast(`Đã đăng nhập ${auth.userName} & đồng bộ Google Calendar`);
+          showToast(
+            auth.lastError
+              ? `⚠ ${auth.lastError}`
+              : `Đã đăng nhập ${auth.userName} · Đã kết nối`,
+          );
           router.replace('/(tabs)');
         }
       } finally {

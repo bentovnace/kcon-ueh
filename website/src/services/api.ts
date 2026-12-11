@@ -42,6 +42,8 @@ export const kconApi = {
     email?: string;
     userName?: string;
     calendarConnected?: boolean;
+    kconCalendarId?: string | null;
+    lastError?: string | null;
     personalEvents?: PersonalEvent[];
   }): Promise<{
     auth: AuthState;
@@ -132,12 +134,17 @@ export const kconApi = {
   syncCalendar(body?: {
     mode?: 'ueh' | 'google';
     connected?: boolean;
+    accessToken?: string;
+    kconCalendarId?: string | null;
+    lastError?: string | null;
     personalEvents?: PersonalEvent[];
   }): Promise<{
     auth: AuthState;
     personalEvents: PersonalEvent[];
     activities: KconActivity[];
     kconCalendarEvents: KconCalendarEvent[];
+    pushedCount?: number;
+    syncedPrimaryCount?: number;
   }> {
     return request('/api/calendar/sync', {
       method: 'POST',

@@ -5,10 +5,8 @@ import { useKconStore } from '../store';
 export const StudentPortalPage: React.FC = () => {
   const {
     snapshot,
-    uehProviderStatus,
     filters,
     referenceNow,
-    clientId,
     filteredActivities,
     topics,
     semesters,
@@ -17,7 +15,6 @@ export const StudentPortalPage: React.FC = () => {
     statusCounts,
     setFilters,
     resetActivityFilters,
-    setClientId,
     commitActivity,
     skipActivity,
     restoreActivity,
@@ -25,7 +22,6 @@ export const StudentPortalPage: React.FC = () => {
     updateDrlScore,
     toggleIncludeCompletedDrl,
     syncCalendarNow,
-    importIcsTimetable,
     connectGcalPrompt,
     disconnectGcal,
     deleteCalendarEvent,
@@ -62,8 +58,6 @@ export const StudentPortalPage: React.FC = () => {
       gcalDrawerOpen={gcalDrawerOpen}
       gcalPreviewOpen={gcalPreviewOpen}
       auth={snapshot.auth}
-      uehProviderStatus={uehProviderStatus}
-      clientId={clientId}
       drlGroups={snapshot.drlGroups}
       totalDrlScore={snapshot.totalDrlScore}
       personalEvents={snapshot.personalEvents}
@@ -78,13 +72,11 @@ export const StudentPortalPage: React.FC = () => {
       statusCounts={statusCounts}
       referenceNow={referenceNow}
       onSubNav={handleSubNav}
-      onChangeClientId={setClientId}
       onToggleGcalPreview={() => setGcalPreviewOpen((v) => !v)}
       onConnectGcal={connectGcalPrompt}
       onSyncGcalNow={() => void syncCalendarNow()}
       onDisconnectGcal={() => void disconnectGcal()}
       onDeleteCalEvent={(calId) => void deleteCalendarEvent(calId)}
-      onImportIcs={(icsText) => void importIcsTimetable(icsText)}
       onShiftWeek={(delta) =>
         setFilters((prev) => ({
           ...prev,

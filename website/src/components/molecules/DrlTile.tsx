@@ -8,7 +8,7 @@ export interface DrlTileProps {
   onCap: (groupId: string) => void;
 }
 
-export const DrlTile: React.FC<DrlTileProps> = ({ group, onStep, onCap }) => (
+export const DrlTile: React.FC<DrlTileProps> = ({ group, onCap }) => (
   <div className={`bento-drl-tile${group.done ? '' : ' is-missing'}`}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
       <b style={{ fontSize: '12.5px' }}>{group.name}</b>
@@ -30,25 +30,9 @@ export const DrlTile: React.FC<DrlTileProps> = ({ group, onStep, onCap }) => (
         {group.done ? 'Đủ điểm ✓' : `Thiếu ${group.max - group.score}đ`}
       </small>
       <div className="drl-step-btns">
-        <button
-          type="button"
-          className="step-mini"
-          onClick={() => onStep(group.id, -1)}
-          aria-label={`Giảm 1 điểm ${group.name}`}
-        >
-          −1
-        </button>
-        <button
-          type="button"
-          className="step-mini"
-          onClick={() => onStep(group.id, 1)}
-          aria-label={`Tăng 1 điểm ${group.name}`}
-        >
-          +1
-        </button>
         {!group.done && (
           <button type="button" className="step-mini" onClick={() => onCap(group.id)}>
-            Đạt trần
+            Đạt
           </button>
         )}
       </div>

@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { THEME_LIST } from './design-system/tokens';
 import { ErrorBoundary } from './components/atoms';
 import { NotificationBanner } from './components/molecules';
 import { QuickViewModal, StudioHeader } from './components/organisms';
@@ -10,7 +9,6 @@ import { KconProvider, useKconStore } from './store';
 const KconShell: React.FC = () => {
   const {
     snapshot,
-    theme,
     activeTab,
     filters,
     referenceNow,
@@ -20,7 +18,6 @@ const KconShell: React.FC = () => {
     sheetDayIdx,
     pushBannerNotif,
     toastMessage,
-    setTheme,
     switchTab,
     logout,
     handleNotifAction,
@@ -38,8 +35,8 @@ const KconShell: React.FC = () => {
   return (
     <div className="wrap">
       {activeTab === 'tab-login' ? (
-        <div className="login-floating-bar">
-          {snapshot.auth.isSignedIn && (
+        snapshot.auth.isSignedIn ? (
+          <div className="login-floating-bar">
             <button
               type="button"
               className="pill-btn"
@@ -49,28 +46,12 @@ const KconShell: React.FC = () => {
             >
               Về Cổng {snapshot.auth.role === 'btc' ? 'BTC Admin' : 'Sinh viên'}
             </button>
-          )}
-          <div className="theme-dots" aria-label="Chọn giao diện KCON">
-            {THEME_LIST.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className={`theme-swatch-btn${theme === t.id ? ' active' : ''}`}
-                onClick={() => setTheme(t.id)}
-                title={t.label}
-                aria-label={`Giao diện ${t.label}`}
-              >
-                <span className="swatch" style={{ background: t.swatch }} />
-              </button>
-            ))}
           </div>
-        </div>
+        ) : null
       ) : (
         <StudioHeader
           activeTab={activeTab}
           onSwitchTab={switchTab}
-          activeTheme={theme}
-          onSetTheme={setTheme}
           auth={snapshot.auth}
           activitiesCount={snapshot.activities.length}
           onLogout={() => void logout()}
@@ -164,15 +145,19 @@ const MobileOAuthBridge: React.FC<{ params: MobileOAuthCallbackParams }> = ({ pa
         const data = (await res.json().catch(() => ({}))) as {
           auth?: { userEmail?: string; userName?: string };
           syncedEventsCount?: number;
+          pushedCount?: number;
+          calendarError?: string | null;
           error?: { message?: string };
         };
         if (!res.ok) {
           throw new Error(data?.error?.message || `HTTP ${res.status}`);
         }
         setStatus('done');
-        setMessage(`Đã đăng nhập ${data.auth?.userName || 'Sinh viên UEH'} & đồng bộ Google Calendar`);
+        setMessage(`Đã đăng nhập ${data.auth?.userName || 'Sinh viên UEH'}`);
         setDetail(
-          `${data.auth?.userEmail || ''} · Đã quét ${data.syncedEventsCount ?? 0} sự kiện từ Calendar`
+          data.calendarError
+            ? `⚠ ${data.calendarError}`
+            : `Đã kết nối Google Calendar (${data.syncedEventsCount ?? 0} sự kiện · +${data.pushedCount ?? 0} lịch phụ)`
         );
         window.location.href = 'kcon://auth-callback?ok=1';
       } catch (err) {

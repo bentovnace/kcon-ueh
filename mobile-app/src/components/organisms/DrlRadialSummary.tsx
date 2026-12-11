@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { Check } from 'lucide-react-native';
 import { PRIMITIVES, THEMES } from '../../theme/tokens';
@@ -133,30 +133,6 @@ export function DrlRadialSummary() {
                     ({grp.score}/{grp.max})
                   </Text>
                 </Text>
-              </View>
-              <View style={styles.stepBtns}>
-                <Pressable
-                  onPress={() => void updateDrlScore(grp.id, grp.score - 1)}
-                  style={[
-                    styles.miniBtn,
-                    { backgroundColor: tokens.surfaceCard, borderColor: tokens.line },
-                  ]}
-                >
-                  <Text style={[styles.miniBtnTxt, { color: tokens.textPrimary }]}>
-                    −1
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => void updateDrlScore(grp.id, grp.score + 1)}
-                  style={[
-                    styles.miniBtn,
-                    { backgroundColor: tokens.surfaceCard, borderColor: tokens.line },
-                  ]}
-                >
-                  <Text style={[styles.miniBtnTxt, { color: tokens.textPrimary }]}>
-                    +1
-                  </Text>
-                </Pressable>
               </View>
             </View>
           ))}

@@ -4,6 +4,7 @@ module.exports = {
   ImageWidget: 'ImageWidget',
   OverlapWidget: 'OverlapWidget',
   registerWidgetTaskHandler: jest.fn(),
+  requestPinWidget: jest.fn(async () => true),
   requestWidgetUpdate: jest.fn(async ({ renderWidget }) => {
     if (typeof renderWidget === 'function') {
       await renderWidget({

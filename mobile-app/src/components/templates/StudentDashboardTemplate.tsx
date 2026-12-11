@@ -7,7 +7,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PRIMITIVES, THEMES } from '../../theme/tokens';
 import { Leaf, Search, X } from 'lucide-react-native';
@@ -94,22 +93,13 @@ export function StudentDashboardTemplate({
   };
 
   return (
-    <LinearGradient
-      colors={[
-        tokens.wallpaperGrad[0],
-        tokens.wallpaperGrad[1],
-        tokens.wallpaperGrad[2],
-      ]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.root}
-    >
+    <View style={[styles.root, { backgroundColor: tokens.surfaceCanvas }]}>
       <SafeAreaView edges={['top']} style={styles.safe}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {/* 1. Liquid Glass Header & Google Calendar Bar */}
+          {/* 1. Header & Google Calendar Bar */}
           <GlassCard>
             <LiquidGlassHeader
               weekRangeLabel={weekRangeLabel}
@@ -117,11 +107,11 @@ export function StudentDashboardTemplate({
             />
           </GlassCard>
 
-          {/* 2. Khối Tiến độ 5 Nhóm ĐRL (DRS) */}
-          <DrlRadialSummary />
-
-          {/* 3. Lịch tuần (T2–CN) + Lịch kết hợp Ngày */}
+          {/* 2. Lịch tuần (đưa lên đầu tiên) */}
           <WeekScheduleStrip />
+
+          {/* 3. Khối Tiến độ 5 Nhóm ĐRL (DRS) */}
+          <DrlRadialSummary />
 
           {/* 4. Bộ lọc & Tab Trạng thái */}
           <GlassCard style={styles.filterCard}>
@@ -340,7 +330,7 @@ export function StudentDashboardTemplate({
           <Text style={styles.toastText}>{toastMessage}</Text>
         </View>
       ) : null}
-    </LinearGradient>
+    </View>
   );
 }
 

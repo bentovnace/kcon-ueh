@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
+import { runLiveGoogleCalendarSync } from '../services/googleCalendarSync.js';
 import type { KconService } from '../services/kconService.js';
 import { AppError } from '../services/validation.js';
-import type { KconCalendarEvent, PersonalEvent } from '../types/kcon.js';
 
 const GOOGLE_OAUTH_SCOPES = [
   'openid',
@@ -11,114 +11,6 @@ const GOOGLE_OAUTH_SCOPES = [
   'https://www.googleapis.com/auth/calendar.readonly',
   'https://www.googleapis.com/auth/calendar.events',
 ].join(' ');
-
-interface GooglePrimaryEventItem {
-  id?: string;
-  summary?: string;
-  status?: string;
-  start?: { dateTime?: string; date?: string };
-  end?: { dateTime?: string; date?: string };
-}
-
-async function fetchGooglePrimaryEventsServer(accessToken: string): Promise<PersonalEvent[]> {
-  try {
-    const now = Date.now();
-    const params = new URLSearchParams({
-      timeMin: new Date(now - 7 * 24 * 3600_000).toISOString(),
-      timeMax: new Date(now + 21 * 24 * 3600_000).toISOString(),
-      singleEvents: 'true',
-      orderBy: 'startTime',
-      maxResults: '40',
-    });
-    const res = await fetch(
-      `https://www.googleapis.com/calendar/v3/calendars/primary/events?${params.toString()}`,
-      { headers: { Authorization: `Bearer ${accessToken}` } },
-    );
-    if (!res.ok) return [];
-    const data = (await res.json()) as { items?: GooglePrimaryEventItem[] };
-    const items = Array.isArray(data.items) ? data.items : [];
-    return items
-      .filter((ev) => ev.status !== 'cancelled' && ev.start && ev.end)
-      .map((ev, idx): PersonalEvent | null => {
-        const startAt =
-          ev.start?.dateTime || (ev.start?.date ? `${ev.start.date}T07:00:00+07:00` : '');
-        const endAt =
-          ev.end?.dateTime || (ev.end?.date ? `${ev.end.date}T17:00:00+07:00` : '');
-        if (!startAt || !endAt) return null;
-        if (new Date(startAt).getTime() >= new Date(endAt).getTime()) return null;
-        return {
-          id: ev.id ? `gcal-${ev.id}` : `gcal-${idx}-${Date.now()}`,
-          title: ev.summary?.trim() || 'Sự kiện Google Calendar',
-          startAt,
-          endAt,
-          source: 'google',
-        };
-      })
-      .filter((x): x is PersonalEvent => Boolean(x));
-  } catch {
-    return [];
-  }
-}
-
-async function syncKconSecondaryCalendarServer(
-  accessToken: string,
-  calendarName: string,
-  events: KconCalendarEvent[],
-): Promise<void> {
-  try {
-    const listRes = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (!listRes.ok) return;
-    const listJson = (await listRes.json()) as {
-      items?: Array<{ id?: string; summary?: string }>;
-    };
-    let kconCalId = listJson.items?.find((c) => c.summary === calendarName && c.id)?.id || null;
-
-    if (!kconCalId) {
-      const createRes = await fetch('https://www.googleapis.com/calendar/v3/calendars', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          summary: calendarName,
-          description: 'Lịch phụ đồng bộ cơ hội & điểm rèn luyện từ KCON UEH.',
-          timeZone: 'Asia/Ho_Chi_Minh',
-        }),
-      });
-      if (createRes.ok) {
-        const created = (await createRes.json()) as { id?: string };
-        kconCalId = created.id || null;
-      }
-    }
-
-    if (!kconCalId) return;
-
-    for (const ev of events.slice(0, 6)) {
-      await fetch(
-        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(kconCalId)}/events`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            summary: ev.summary,
-            location: ev.location,
-            description: `${ev.reminderText} · Đồng bộ tự động bởi KCON UEH`,
-            start: { dateTime: ev.startAt, timeZone: 'Asia/Ho_Chi_Minh' },
-            end: { dateTime: ev.endAt, timeZone: 'Asia/Ho_Chi_Minh' },
-          }),
-        },
-      ).catch(() => undefined);
-    }
-  } catch {
-    // non-fatal calendar write best-effort
-  }
-}
 
 export function createAuthRoutes(service: KconService): Router {
   const router = Router();
@@ -143,7 +35,8 @@ export function createAuthRoutes(service: KconService): Router {
         response_type: 'code',
         scope: GOOGLE_OAUTH_SCOPES,
         access_type: 'offline',
-        prompt: 'select_account',
+        include_granted_scopes: 'true',
+        prompt: 'consent select_account',
         state,
       });
       res.redirect(302, `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
@@ -196,6 +89,7 @@ export function createAuthRoutes(service: KconService): Router {
 
       const tokenJson = (await tokenRes.json().catch(() => ({}))) as {
         access_token?: string;
+        refresh_token?: string;
         error?: string;
         error_description?: string;
       };
@@ -208,23 +102,34 @@ export function createAuthRoutes(service: KconService): Router {
       }
 
       const accessToken = tokenJson.access_token;
-      const personalEvents = await fetchGooglePrimaryEventsServer(accessToken);
-      const result = await service.loginUeh({
+      service.setGoogleOAuthTokens(accessToken, tokenJson.refresh_token || null);
+
+      const loginResult = await service.loginUeh({
         accessToken,
         calendarConnected: true,
-        personalEvents,
       });
 
-      await syncKconSecondaryCalendarServer(
+      const liveSync = await runLiveGoogleCalendarSync({
         accessToken,
-        result.auth.kconCalendarName || 'KCON — Cơ hội & ĐRL UEH',
-        result.kconCalendarEvents ?? [],
-      );
+        calendarName: loginResult.auth.kconCalendarName || 'KCON - Cơ hội KQM',
+        kconEvents: loginResult.kconCalendarEvents ?? [],
+        knownCalendarId: loginResult.auth.kconCalendarId,
+      });
+
+      const syncedState = await service.syncCalendar({
+        mode: 'google',
+        connected: !liveSync.error || Boolean(liveSync.kconCalendarId || liveSync.personalEvents),
+        personalEvents: liveSync.personalEvents ?? undefined,
+        kconCalendarId: liveSync.kconCalendarId,
+        lastError: liveSync.error,
+      });
 
       res.json({
-        ok: true,
-        auth: result.auth,
-        syncedEventsCount: personalEvents.length,
+        ok: !liveSync.error,
+        auth: syncedState.auth,
+        syncedEventsCount: liveSync.personalEvents?.length ?? 0,
+        pushedCount: liveSync.pushedCount,
+        calendarError: liveSync.error,
       });
     } catch (err) {
       next(err);

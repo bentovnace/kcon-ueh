@@ -11,6 +11,7 @@ import { BTC_DEPARTMENTS, createSeedState, reconcileCalendar } from '../data/see
 import { applyThemeTokens } from '../design-system/tokens';
 import { kconApi, subscribeKconSse } from '../services/api';
 import {
+  fetchGooglePrimaryEvents,
   signInWithUehGoogleCalendar,
   syncKconSecondaryCalendar,
 } from '../services/googleOAuth';
@@ -384,11 +385,17 @@ export const KconProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       if (activeClientId && !explicitEmail) {
-        const oauth = await signInWithUehGoogleCalendar(activeClientId);
+        const oauth = await signInWithUehGoogleCalendar(
+          activeClientId,
+          snapshot.auth.kconCalendarName || GCAL_CALENDAR_NAME,
+          snapshot.kconCalendarEvents
+        );
         try {
           const res = await kconApi.loginUeh({
             accessToken: oauth.accessToken,
             calendarConnected: true,
+            kconCalendarId: oauth.kconCalendarId,
+            lastError: oauth.calendarError,
             personalEvents: oauth.personalEvents,
           });
           setSnapshot((prev) => ({
@@ -398,15 +405,14 @@ export const KconProvider: React.FC<{ children: React.ReactNode }> = ({ children
             activities: res.activities ?? prev.activities,
             kconCalendarEvents: res.kconCalendarEvents ?? prev.kconCalendarEvents,
           }));
-          void syncKconSecondaryCalendar(
-            oauth.accessToken,
-            res.auth.kconCalendarName || GCAL_CALENDAR_NAME,
-            res.kconCalendarEvents ?? snapshot.kconCalendarEvents
-          );
           setActiveTab('tab-web-student');
-          showToast(
-            `✓ Đã đăng nhập ${res.auth.userName} & kết nối Google Calendar (${oauth.personalEvents.length} sự kiện)`
-          );
+          if (oauth.calendarError) {
+            showToast(`⚠ ${oauth.calendarError}`);
+          } else {
+            showToast(
+              `✓ Đã kết nối (${oauth.personalEvents.length} sự kiện · +${oauth.pushedCount} lịch phụ)`
+            );
+          }
           return { status: 'signed_in' as const };
         } catch (err) {
           const msg = err instanceof Error ? err.message : 'Xác thực Google Workspace UEH thất bại.';
@@ -636,18 +642,69 @@ export const KconProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const syncCalendarNow = useCallback(async () => {
+    const token = snapshot.auth.accessToken;
+    const calName = snapshot.auth.kconCalendarName || GCAL_CALENDAR_NAME;
     try {
-      await kconApi.syncCalendar();
+      if (token) {
+        const primary = await fetchGooglePrimaryEvents(token);
+        const secondary = await syncKconSecondaryCalendar(
+          token,
+          calName,
+          snapshot.kconCalendarEvents,
+          snapshot.auth.kconCalendarId
+        );
+        const errMsg = primary.error || secondary.error;
+        const res = await kconApi.syncCalendar({
+          mode: 'google',
+          connected: true,
+          accessToken: token,
+          kconCalendarId: secondary.kconCalendarId,
+          lastError: errMsg,
+          personalEvents: primary.events ?? undefined,
+        });
+        setSnapshot((prev) => ({
+          ...prev,
+          auth: { ...res.auth, accessToken: token },
+          personalEvents: res.personalEvents,
+          activities: res.activities,
+          kconCalendarEvents: res.kconCalendarEvents,
+        }));
+        if (errMsg) {
+          showToast(`⚠ ${errMsg}`);
+        } else {
+          showToast(
+            `✓ Đã đồng bộ (${res.personalEvents.length} sự kiện · +${secondary.pushedCount} lịch phụ)`
+          );
+        }
+        return;
+      }
+
+      const res = await kconApi.syncCalendar({ connected: true });
       await refreshFromBackend();
+      if (res.auth.lastError) {
+        showToast(`⚠ ${res.auth.lastError}`);
+      } else {
+        showToast(
+          `✓ Đã đồng bộ (${res.syncedPrimaryCount ?? res.personalEvents.length} sự kiện)`
+        );
+      }
     } catch {
       applyLocalMutation((s) => {
         s.auth.lastSyncAt = new Date().toISOString();
-        s.auth.syncStatusText = `Đã đồng bộ Google Calendar ("${GCAL_CALENDAR_NAME}")`;
+        s.auth.syncStatusText = 'Đã kết nối';
         return s;
       });
+      showToast('✓ Đã đồng bộ');
     }
-    showToast(`✓ Đã đồng bộ "${GCAL_CALENDAR_NAME}"`);
-  }, [applyLocalMutation, refreshFromBackend, showToast]);
+  }, [
+    applyLocalMutation,
+    refreshFromBackend,
+    showToast,
+    snapshot.auth.accessToken,
+    snapshot.auth.kconCalendarId,
+    snapshot.auth.kconCalendarName,
+    snapshot.kconCalendarEvents,
+  ]);
 
   const importIcsTimetable = useCallback(
     async (icsText: string) => {
@@ -675,23 +732,33 @@ export const KconProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     void (async () => {
       try {
-        const oauth = await signInWithUehGoogleCalendar(effectiveGoogleClientId);
-        await kconApi.syncCalendar({
-          mode: 'google',
-          connected: true,
-          personalEvents: oauth.personalEvents.length ? oauth.personalEvents : undefined,
-        });
-        await refreshFromBackend();
-        setSnapshot((prev) => ({
-          ...prev,
-          auth: { ...prev.auth, accessToken: oauth.accessToken, connected: true, mode: 'google' },
-        }));
-        void syncKconSecondaryCalendar(
-          oauth.accessToken,
+        const oauth = await signInWithUehGoogleCalendar(
+          effectiveGoogleClientId,
           snapshot.auth.kconCalendarName || GCAL_CALENDAR_NAME,
           snapshot.kconCalendarEvents
         );
-        showToast(`✓ Đã kết nối Google Calendar (${oauth.personalEvents.length} sự kiện)`);
+        const res = await kconApi.syncCalendar({
+          mode: 'google',
+          connected: true,
+          accessToken: oauth.accessToken,
+          kconCalendarId: oauth.kconCalendarId,
+          lastError: oauth.calendarError,
+          personalEvents: oauth.personalEvents,
+        });
+        setSnapshot((prev) => ({
+          ...prev,
+          auth: { ...res.auth, accessToken: oauth.accessToken },
+          personalEvents: res.personalEvents,
+          activities: res.activities,
+          kconCalendarEvents: res.kconCalendarEvents,
+        }));
+        if (oauth.calendarError) {
+          showToast(`⚠ ${oauth.calendarError}`);
+        } else {
+          showToast(
+            `✓ Đã kết nối (${oauth.personalEvents.length} sự kiện · +${oauth.pushedCount} lịch phụ)`
+          );
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Kết nối Google Calendar không thành công.';
         showToast(`⚠ ${msg}`);

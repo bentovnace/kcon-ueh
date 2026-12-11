@@ -30,6 +30,10 @@ import {
   reconcileKconCalendar,
 } from './kconEngine.js';
 import {
+  runLiveGoogleCalendarSync,
+  syncKconSecondaryCalendarServer,
+} from './googleCalendarSync.js';
+import {
   addMinutesIso,
   formatCountdown,
   formatEventRange,
@@ -60,6 +64,8 @@ export interface ActivityFilterQuery {
 
 export class KconService {
   private readonly uehProvider: UehProvider;
+  private googleAccessToken: string | null = null;
+  private googleRefreshToken: string | null = null;
 
   constructor(
     private readonly db: KconDatabase,
@@ -67,6 +73,49 @@ export class KconService {
     uehProvider?: UehProvider,
   ) {
     this.uehProvider = uehProvider ?? createUehProvider(process.env);
+  }
+
+  setGoogleOAuthTokens(accessToken: string | null, refreshToken?: string | null): void {
+    this.googleAccessToken = accessToken ? accessToken.trim() : null;
+    if (refreshToken !== undefined) {
+      this.googleRefreshToken = refreshToken ? refreshToken.trim() : null;
+    }
+  }
+
+  private async refreshGoogleAccessToken(): Promise<string | null> {
+    const refreshToken = this.googleRefreshToken;
+    const clientId = (
+      process.env.GOOGLE_OAUTH_CLIENT_ID ||
+      process.env.GOOGLE_CLIENT_ID ||
+      ''
+    ).trim();
+    const clientSecret = (
+      process.env.GOOGLE_OAUTH_CLIENT_SECRET ||
+      process.env.GOOGLE_CLIENT_SECRET ||
+      ''
+    ).trim();
+    if (!refreshToken || !clientId || !clientSecret) return null;
+
+    try {
+      const res = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          refresh_token: refreshToken,
+          client_id: clientId,
+          client_secret: clientSecret,
+          grant_type: 'refresh_token',
+        }).toString(),
+      });
+      const json = (await res.json().catch(() => ({}))) as { access_token?: string };
+      if (res.ok && json.access_token) {
+        this.googleAccessToken = json.access_token;
+        return json.access_token;
+      }
+      return null;
+    } catch {
+      return null;
+    }
   }
 
   private effectiveNowIso(auth?: AuthState): string {
@@ -170,6 +219,9 @@ export class KconService {
     const calendarConnected = input.calendarConnected === true;
     const hasPersonalEvents = input.personalEvents !== undefined;
     const nextMode: AuthMode = calendarConnected ? 'google' : 'ueh';
+    if (typeof input.accessToken === 'string' && input.accessToken.trim()) {
+      this.googleAccessToken = input.accessToken.trim();
+    }
     const parsedPersonal = hasPersonalEvents
       ? this.parsePersonalEventsInput(input.personalEvents, nextMode)
       : null;
@@ -177,10 +229,19 @@ export class KconService {
     const result = this.db.inTransaction(() => {
       const current = this.db.getAuth();
       const tsNow = new Date().toISOString();
+      const nextCalId =
+        typeof input.kconCalendarId === 'string' && input.kconCalendarId.trim()
+          ? input.kconCalendarId.trim()
+          : current.kconCalendarId;
+      const nextErr =
+        typeof input.lastError === 'string' && input.lastError.trim()
+          ? input.lastError.trim()
+          : null;
       const nextAuth: AuthState = {
         ...current,
         mode: nextMode,
         connected: calendarConnected,
+        kconCalendarId: nextCalId,
         lastSyncAt: calendarConnected ? tsNow : current.lastSyncAt,
         syncing: false,
         isSignedIn: true,
@@ -188,10 +249,8 @@ export class KconService {
         userName: identity.userName,
         userEmail: identity.email,
         studentId: identity.studentId,
-        lastError: null,
-        syncStatusText: calendarConnected
-          ? `Đã kết nối Google Calendar UEH · ${identity.email}`
-          : `Đã đồng bộ Google Calendar · ${identity.email}`,
+        lastError: nextErr,
+        syncStatusText: calendarConnected ? 'Đã kết nối' : 'Chưa kết nối',
       };
 
       this.db.saveAuth(nextAuth);
@@ -354,6 +413,8 @@ export class KconService {
   }
 
   logout(): { auth: AuthState; message: string } {
+    this.googleAccessToken = null;
+    this.googleRefreshToken = null;
     const current = this.db.getAuth();
     const nextAuth: AuthState = {
       ...current,
@@ -791,6 +852,19 @@ export class KconService {
     });
     this.sse.broadcast('state_updated', { reason: 'activity_updated', timestamp: ts });
 
+    if (this.googleAccessToken && auth.connected) {
+      void syncKconSecondaryCalendarServer(
+        this.googleAccessToken,
+        auth.kconCalendarName || GCAL_CALENDAR_NAME,
+        result.kconCalendarEvents,
+        auth.kconCalendarId,
+      ).then((syncRes) => {
+        if (syncRes.kconCalendarId && syncRes.kconCalendarId !== auth.kconCalendarId) {
+          this.db.saveAuth({ ...this.db.getAuth(), kconCalendarId: syncRes.kconCalendarId });
+        }
+      });
+    }
+
     return result;
   }
 
@@ -976,23 +1050,92 @@ export class KconService {
     return result;
   }
 
-  syncCalendar(rawBody: unknown): {
+  async syncCalendar(rawBody: unknown): Promise<{
     auth: AuthState;
     personalEvents: PersonalEvent[];
     activities: KconActivity[];
     kconCalendarEvents: KconCalendarEvent[];
-  } {
+    pushedCount?: number;
+    syncedPrimaryCount?: number;
+  }> {
     const body = rawBody === undefined ? {} : assertPlainObject(rawBody);
+    const currentAuthSnapshot = this.db.getAuth();
+    let nextMode: AuthMode =
+      body.mode === 'google' ? 'google' : body.mode === 'ueh' ? 'ueh' : currentAuthSnapshot.mode;
+    let nextConnected =
+      body.connected !== undefined ? Boolean(body.connected) : currentAuthSnapshot.connected;
+
+    if (typeof body.accessToken === 'string' && body.accessToken.trim()) {
+      this.googleAccessToken = body.accessToken.trim();
+    }
+
+    if (body.connected === false) {
+      this.googleAccessToken = null;
+      this.googleRefreshToken = null;
+    }
+
+    let validatedPersonalFromBody: PersonalEvent[] | undefined;
+    if (body.personalEvents !== undefined) {
+      validatedPersonalFromBody = this.parsePersonalEventsInput(body.personalEvents, nextMode);
+    }
+
+    let liveCalendarId: string | null | undefined =
+      typeof body.kconCalendarId === 'string' && body.kconCalendarId.trim()
+        ? body.kconCalendarId.trim()
+        : body.kconCalendarId === null
+          ? null
+          : undefined;
+    let liveError: string | null | undefined =
+      typeof body.lastError === 'string' && body.lastError.trim()
+        ? body.lastError.trim()
+        : body.lastError === null
+          ? null
+          : undefined;
+    let pushedCount = 0;
+
+    if (
+      nextConnected &&
+      this.googleAccessToken &&
+      validatedPersonalFromBody === undefined &&
+      liveError === undefined
+    ) {
+      let tokenToUse = this.googleAccessToken;
+      let syncRes = await runLiveGoogleCalendarSync({
+        accessToken: tokenToUse,
+        calendarName: currentAuthSnapshot.kconCalendarName || GCAL_CALENDAR_NAME,
+        kconEvents: this.db.getCalendarEvents(),
+        knownCalendarId: currentAuthSnapshot.kconCalendarId,
+      });
+
+      if (syncRes.error && /401|hết hạn/i.test(syncRes.error)) {
+        const refreshed = await this.refreshGoogleAccessToken();
+        if (refreshed) {
+          tokenToUse = refreshed;
+          syncRes = await runLiveGoogleCalendarSync({
+            accessToken: tokenToUse,
+            calendarName: currentAuthSnapshot.kconCalendarName || GCAL_CALENDAR_NAME,
+            kconEvents: this.db.getCalendarEvents(),
+            knownCalendarId: currentAuthSnapshot.kconCalendarId,
+          });
+        }
+      }
+
+      nextMode = 'google';
+      if (syncRes.personalEvents) {
+        validatedPersonalFromBody = syncRes.personalEvents;
+      }
+      if (syncRes.kconCalendarId) {
+        liveCalendarId = syncRes.kconCalendarId;
+      }
+      pushedCount = syncRes.pushedCount;
+      liveError = syncRes.error;
+    }
+
     const result = this.db.inTransaction(() => {
       const currentAuth = this.db.getAuth();
-      const nextMode: AuthMode =
-        body.mode === 'google' ? 'google' : body.mode === 'ueh' ? 'ueh' : currentAuth.mode;
-      const nextConnected =
-        body.connected !== undefined ? Boolean(body.connected) : currentAuth.connected;
-
       let personalEvents = this.db.getPersonalEvents();
-      if (body.personalEvents !== undefined) {
-        personalEvents = this.parsePersonalEventsInput(body.personalEvents, nextMode);
+      if (validatedPersonalFromBody !== undefined) {
+        personalEvents = validatedPersonalFromBody;
         this.db.replacePersonalEvents(personalEvents);
       }
 
@@ -1015,14 +1158,26 @@ export class KconService {
       this.db.replaceActivities(reconciled.activities);
       this.db.replaceCalendarEvents(reconciled.calendarEvents);
 
+      const nextErr = liveError !== undefined ? liveError : null;
+      const nextCalId =
+        liveCalendarId !== undefined
+          ? liveCalendarId
+          : nextConnected
+            ? currentAuth.kconCalendarId
+            : null;
       const nextAuth: AuthState = {
         ...currentAuth,
         mode: nextMode,
         connected: nextConnected,
+        kconCalendarId: nextCalId,
         lastSyncAt: new Date().toISOString(),
         syncing: false,
-        lastError: null,
-        syncStatusText: `Đã đồng bộ Google Calendar ("${GCAL_CALENDAR_NAME}")`,
+        lastError: nextErr,
+        syncStatusText: !nextConnected
+          ? 'Chưa kết nối'
+          : nextErr
+            ? 'Lỗi đồng bộ Google Calendar'
+            : 'Đã kết nối',
       };
       this.db.saveAuth(nextAuth);
 
@@ -1031,6 +1186,8 @@ export class KconService {
         personalEvents,
         activities: reconciled.activities,
         kconCalendarEvents: reconciled.calendarEvents,
+        pushedCount,
+        syncedPrimaryCount: personalEvents.length,
       };
     });
 
